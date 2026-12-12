@@ -195,7 +195,7 @@ for(const k in views)$(k).onclick=()=>show(k);
 
 /* ---------- lyrics (LRCLIB) ---------- */
 const clean=s=>s.replace(/\s+-\s+.*$/,'').replace(/\s*[\(\[].*?(remaster|live|version|mono|stereo|edit|ao vivo).*?[\)\]]/ig,'').trim();
-const lyrCache=S.get('tp.lyr',{});
+const lyrCache=S.get('tk.lyr',{});
 if(window.PRELOAD)for(const k in window.PRELOAD)if(!lyrCache[k])lyrCache[k]=window.PRELOAD[k];
 function parseLRC(t){
   const out=[];
@@ -230,13 +230,13 @@ async function getLyrics(title,artist,album,dur){
     }catch(e){return null}
   }
   const res=r?{synced:r.syncedLyrics||'',plain:r.plainLyrics||'',inst:!!r.instrumental,dur:r.duration}:{synced:'',plain:'',inst:false,none:true};
-  if(!res.none){lyrCache[key]=res;S.set('tp.lyr',lyrCache)}
+  if(!res.none){lyrCache[key]=res;S.set('tk.lyr',lyrCache)}
   return res;
 }
 
 /* ---------- stage ---------- */
 let L=[],plain=false,curKey='',curLine=-1,dur=0,offset=0;
-const offs=S.get('tp.off',{});
+const offs=S.get('tk.off',{});
 function load(title,artist,data){
   curKey=(clean(title)+'|'+artist).toLowerCase();
   offset=offs[curKey]||0;$('offv').textContent=fmtOff();
@@ -268,7 +268,7 @@ $('lyrics').onclick=e=>{const p=e.target.closest('.ln[data-i]');if(!p||plain||re
   // resync: make this line current now
   const pos=nowPos();if(pos==null)return;offset=L[i].t-pos+0.05;saveOff()};
 const fmtOff=()=>(offset>=0?'+':'')+offset.toFixed(1).replace('.',',')+'s';
-function saveOff(){offs[curKey]=Math.round(offset*10)/10;S.set('tp.off',offs);$('offv').textContent=fmtOff()}
+function saveOff(){offs[curKey]=Math.round(offset*10)/10;S.set('tk.off',offs);$('offv').textContent=fmtOff()}
 $('offM').onclick=()=>{offset-=.5;saveOff()};$('offP').onclick=()=>{offset+=.5;saveOff()};
 
 /* ---------- clock: Spotify or simulation ---------- */
@@ -279,9 +279,9 @@ function nowPos(){
   if(sp)return (sp.progress+(sp.playing?performance.now()-sp.at:0))/1000;
   return null;
 }
-let readMode=S.get('tp.read',false);
+let readMode=S.get('tk.read',false);
 function applyRead(){$('read').classList.toggle('on',readMode);$('read').textContent=readMode?'📖 Só ler: LIGADO (rolagem com o dedo)':'📖 Só ler';$('lyrics').classList.toggle('read',readMode)}
-$('read').onclick=()=>{readMode=!readMode;S.set('tp.read',readMode);applyRead()};
+$('read').onclick=()=>{readMode=!readMode;S.set('tk.read',readMode);applyRead()};
 applyRead();
 let autoOn=false,spd=1,autoAcc=0,autoLast=0;
 function songSpan(){if(L.length>1&&!plain){const ts=L.filter(l=>l.x).map(l=>l.t);return Math.max(30,ts[ts.length-1]-ts[0]+4)}return Math.max(60,(dur||210)-25)}
@@ -367,7 +367,7 @@ function finishSong(){
   const n=L.filter(l=>l.x).length||score.lines.length;
   const pct=Math.round(score.lines.reduce((a,b)=>a+b,0)/Math.max(n,score.lines.length)*100);
   const gr=pct>=90?'S':pct>=75?'A':pct>=60?'B':pct>=40?'C':'D';
-  const key='tp.best.'+curKey,best=S.get(key,0),rec=score.pts>best;if(rec)S.set(key,score.pts);
+  const key='tk.best.'+curKey,best=S.get(key,0),rec=score.pts>best;if(rec)S.set(key,score.pts);
   $('resSong').textContent=selIdx>=0?SETLIST[selIdx][0]:'';
   $('resGr').textContent=gr;
   $('resTxt').innerHTML=score.pts.toLocaleString('pt-BR')+' pontos · '+pct+'% das frases<br>maior combo: '+score.maxCombo+(rec?'<br><b style="color:#1ed760">Novo recorde! 🤘</b>':'<br>recorde: '+best.toLocaleString('pt-BR'));
@@ -441,7 +441,7 @@ function tick(t){
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
-$('play').onclick=()=>{if(tok&&!sim){spToggle();return}if(sim){sim=null;$('play').classList.remove('on');$('play').textContent='▶ Começar'}else{if(autoOn)stopAuto();if(readMode){readMode=false;S.set('tp.read',false);applyRead()}offset=0;saveOff();sim={start:performance.now()};$('play').classList.add('on');$('play').textContent='■ Parar'}};
+$('play').onclick=()=>{if(tok&&!sim){spToggle();return}if(sim){sim=null;$('play').classList.remove('on');$('play').textContent='▶ Começar'}else{if(autoOn)stopAuto();if(readMode){readMode=false;S.set('tk.read',false);applyRead()}offset=0;saveOff();sim={start:performance.now()};$('play').classList.add('on');$('play').textContent='■ Parar'}};
 
 /* ---------- setlist ---------- */
 let selIdx=-1;
@@ -574,7 +574,7 @@ async function searchTracks(query,limit=8){
   await Promise.all(items.map(async tr=>{const r=await lyricsForTrack(tr);tr.lyr=r;tr.rank=r&&r.syncedLyrics?0:r&&r.plainLyrics?1:2}));
   return items.map((t,i)=>[t,i]).sort((a,b)=>a[0].rank-b[0].rank||a[1]-b[1]).map(x=>x[0]);
 }
-function cacheLyr(tr){if(!tr.lyr)return;const k=(clean(tr.name)+'|'+tr.artist).toLowerCase();lyrCache[k]={synced:tr.lyr.syncedLyrics||'',plain:tr.lyr.plainLyrics||'',inst:!!tr.lyr.instrumental,dur:tr.lyr.duration};S.set('tp.lyr',lyrCache)}
+function cacheLyr(tr){if(!tr.lyr)return;const k=(clean(tr.name)+'|'+tr.artist).toLowerCase();lyrCache[k]={synced:tr.lyr.syncedLyrics||'',plain:tr.lyr.plainLyrics||'',inst:!!tr.lyr.instrumental,dur:tr.lyr.duration};S.set('tk.lyr',lyrCache)}
 async function playTrack(tr){
   cacheLyr(tr);
   if(sim){sim=null}
@@ -644,10 +644,10 @@ else handleRedirect().then(()=>{poll();setInterval(poll,2000)});
 openSong(0);
 
 /* ---------- settings / pedal ---------- */
-const set=S.get('tp.set',{size:42,mirror:false});
+const set=S.get('tk.set',{size:42,mirror:false});
 const applySize=()=>$('lyrics').style.setProperty('--fs',$('size').value+'px');
 $('size').value=set.size;applySize();if(set.mirror)$('stage').classList.add('mirror');
-const saveSet=()=>S.set('tp.set',{size:+$('size').value,mirror:$('stage').classList.contains('mirror')});
+const saveSet=()=>S.set('tk.set',{size:+$('size').value,mirror:$('stage').classList.contains('mirror')});
 $('size').oninput=()=>{applySize();saveSet()};
 $('mirror').onclick=()=>{$('stage').classList.toggle('mirror');saveSet()};
 $('full').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(()=>{})};
