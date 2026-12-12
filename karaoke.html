@@ -141,15 +141,18 @@ code{background:#ffffff14;padding:2px 6px;border-radius:6px;overflow-wrap:anywhe
   <form class="search" id="qForm" role="search"><input id="q" type="search" placeholder="Música ou artista" autocomplete="off" enterkeyhint="search" aria-label="Música ou artista"><button>Buscar</button></form>
   <div class="chips" role="group" aria-label="Onde procurar">
     <button class="chip" data-f="all" aria-pressed="true">Tudo</button>
-    <button class="chip" data-f="mel" aria-pressed="false">Com melodia (vídeo)</button>
+    <button class="chip" data-f="br" aria-pressed="false">Letra + vídeo</button>
+    <button class="chip" data-f="mel" aria-pressed="false">Com melodia</button>
     <button class="chip" data-f="sp" aria-pressed="false">Spotify</button>
   </div>
-  <p class="note" id="legend">Com melodia: você canta com o clipe e a nota compara com o tom do cantor. Spotify: a música toca no seu Spotify e a nota vale no tom que você escolher.</p>
+  <p class="note" id="legend">Letra + vídeo: o clipe toca com a letra sincronizada e a nota vale no seu tom. Com melodia: a nota compara com o tom do cantor. Spotify: toca no seu Spotify.</p>
   <div id="results"></div>
   <div id="browse">
     <h2 id="hRecent" class="hide">Cantadas por aqui</h2><div class="list" id="recent"></div>
-    <h2>Em português</h2><div class="list" id="ptList"></div>
-    <h2>As mais cantadas</h2><div class="list" id="popList"></div>
+    <h2>Mais tocadas no Brasil</h2><div class="list" id="brTop"></div><button class="chip" id="brMore" style="margin-top:10px">Mostrar mais</button>
+    <h2>Clássicos do karaokê</h2><div class="list" id="brClass"></div>
+    <h2>Com melodia, em português</h2><div class="list" id="ptList"></div>
+    <h2>Com melodia, as mais cantadas</h2><div class="list" id="popList"></div>
   </div>
   <div class="paste">
     <p>Não achou? Abra a música no YouTube, copie o link e cole aqui. A letra vem sincronizada quando existir.</p>
@@ -243,7 +246,7 @@ function searchCat(q,limit=30){
   return hits.sort((a,b)=>a[0]-b[0]).slice(0,limit).map(h=>melItem(h[1]));
 }
 function itemHTML(it,i,list){
-  const badge=it.kind==='mel'?'<span class="k mel">Tom do cantor</span>':it.rank===0?'<span class="k sp">Spotify · letra</span>':it.rank===1?'<span class="k txt">Spotify · só texto</span>':'<span class="k no">Spotify · sem letra</span>';
+  const badge=it.kind==='br'?(it.vids&&it.vids.length?'<span class="k sp">Letra + vídeo</span>':'<span class="k txt">Letra</span>'):it.kind==='mel'?'<span class="k mel">Tom do cantor</span>':it.rank===0?'<span class="k sp">Spotify · letra</span>':it.rank===1?'<span class="k txt">Spotify · só texto</span>':'<span class="k no">Spotify · sem letra</span>';
   return '<button class="item" data-l="'+list+'" data-i="'+i+'"><span><span class="t">'+esc(it.title)+'</span><span class="a">'+esc(it.artist)+(it.year?' ('+esc(it.year)+')':'')+'</span></span>'+badge+'</button>';
 }
 const LISTS={};
@@ -259,15 +262,29 @@ function renderBrowse(){
     renderList('ptList','pt',c.s.filter(r=>r[5]==='pt').sort(()=>Math.random()-.5).slice(0,8).map(melItem));
     renderList('popList','pop',c.pop.map(id=>c.by[id]).filter(Boolean).slice(0,20).map(melItem));
   }).catch(()=>{$('popList').innerHTML='<p class="note">Não carregou o catálogo. Confira a internet e recarregue a página.</p>'});
+  loadBR().then(b=>{const top=b.s.filter(r=>r[2]==='t'&&r[6]&&r[6].length);renderList('brTop','brTop',top.slice(0,brN).map(brItem));$('brMore').classList.toggle('hide',brN>=top.length);
+    renderList('brClass','brClass',b.s.filter(r=>r[2]==='c'&&r[6]&&r[6].length).sort(()=>Math.random()-.5).slice(0,10).map(brItem))}).catch(()=>{});
 }
+let brN=30;$('brMore').onclick=()=>{brN+=50;renderBrowse()};
+/* ---------- músicas brasileiras: letra + vídeo ---------- */
+let BR=null,brP=null;
+function loadBR(){return brP||(brP=fetch('catalogo-br.json').then(r=>r.json()).then(j=>{BR=j;BR.s.forEach(r=>r.n=norm(r[1]+' '+r[0]));return BR}).catch(e=>{brP=null;throw e}))}
+const disp=t=>t.replace(/\s*[-–(|]\s*(ao vivo|acústico|live|na praia|bonus track|faixa bônus|remastered).*$/i,'').trim()||t;
+const brItem=r=>({kind:'br',title:disp(r[0]),raw:r[0],artist:r[1],lrId:r[3]||0,dur:r[4]||0,vids:r[6]||[],synced:r[5]});
+function searchBR(q,limit=30){const w=norm(q).split(' ').filter(Boolean);if(!w.length||!BR)return[];return BR.s.filter(r=>w.every(x=>r.n.includes(x))).slice(0,limit).map(brItem)}
+async function searchLrclib(q){try{const l=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(q)).then(r=>r.json());const seen=new Set();
+  return l.filter(x=>x.syncedLyrics).filter(x=>{const k=norm(x.artistName+' '+x.trackName);if(seen.has(k))return false;seen.add(k);return true}).slice(0,15)
+   .map(x=>({kind:'br',title:x.trackName,raw:x.trackName,artist:x.artistName,lrId:x.id,dur:Math.round(x.duration||0),vids:[],lyr:x}))}catch(e){return[]}}
 $('qForm').onsubmit=async e=>{
   e.preventDefault();const q=$('q').value.trim();
   if(!q){$('results').innerHTML='';$('browse').classList.remove('hide');return}
   $('browse').classList.add('hide');let html='';
   $('results').innerHTML='<p class="note">Procurando…</p>';
-  if(filt!=='sp'){try{await loadCat();const m=searchCat(q);LISTS.m=m;html+='<h2>Com melodia</h2>'+(m.length?'<div class="list">'+m.map((it,i)=>itemHTML(it,i,'m')).join('')+'</div>':'<p class="note">Nada com melodia para “'+esc(q)+'”.</p>')}catch(err){html+='<p class="note">O catálogo não carregou.</p>'}}
-  $('results').innerHTML=html+(filt!=='mel'?'<h2>Spotify</h2><div class="list" id="spRes"><p class="note">'+(tok?'Conferindo quais versões têm letra…':'Entre no Spotify em Ajustes para buscar lá também.')+'</p></div>':'');
-  if(filt!=='mel'&&tok){try{const r=await searchTracks(q);LISTS.s=r;$('spRes').innerHTML=r.length?r.map((it,i)=>itemHTML(it,i,'s')).join(''):'<p class="note">Nada no Spotify.</p>'}catch(err){$('spRes').innerHTML='<p class="note">O Spotify não respondeu: '+esc(err.message==='login'?'entre de novo em Ajustes':err.message)+'</p>'}}
+  if(filt==='all'||filt==='br'){try{await loadBR()}catch(e){}const b=searchBR(q);LISTS.b=b;html+='<h2>Letra + vídeo</h2>'+(b.length?'<div class="list">'+b.map((it,i)=>itemHTML(it,i,'b')).join('')+'</div>':'')+'<div class="list" id="lrRes"><p class="note">Procurando mais letras sincronizadas…</p></div>'}
+  if(filt==='all'||filt==='mel'){try{await loadCat();const m=searchCat(q);LISTS.m=m;html+='<h2>Com melodia</h2>'+(m.length?'<div class="list">'+m.map((it,i)=>itemHTML(it,i,'m')).join('')+'</div>':'<p class="note">Nada com melodia para “'+esc(q)+'”.</p>')}catch(err){html+='<p class="note">O catálogo não carregou.</p>'}}
+  $('results').innerHTML=html+(filt==='all'||filt==='sp'?'<h2>Spotify</h2><div class="list" id="spRes"><p class="note">'+(tok?'Conferindo quais versões têm letra…':'Entre no Spotify em Ajustes para buscar lá também.')+'</p></div>':'');
+  if(filt==='all'||filt==='br'){searchLrclib(q).then(l=>{const have=new Set((LISTS.b||[]).map(x=>norm(x.artist+' '+disp(x.raw))));l=l.filter(x=>!have.has(norm(x.artist+' '+disp(x.raw))));LISTS.l=l;const el=$('lrRes');if(el)el.innerHTML=l.length?l.map((it,i)=>itemHTML(it,i,'l')).join(''):((LISTS.b||[]).length?'':'<p class="note">Nenhuma letra sincronizada para “'+esc(q)+'”.</p>')})}
+  if((filt==='all'||filt==='sp')&&tok){try{const r=await searchTracks(q);LISTS.s=r;$('spRes').innerHTML=r.length?r.map((it,i)=>itemHTML(it,i,'s')).join(''):'<p class="note">Nada no Spotify.</p>'}catch(err){$('spRes').innerHTML='<p class="note">O Spotify não respondeu: '+esc(err.message==='login'?'entre de novo em Ajustes':err.message)+'</p>'}}
 };
 $('q').oninput=()=>{if(!$('q').value.trim()){$('results').innerHTML='';$('browse').classList.remove('hide')}};
 
@@ -344,7 +361,7 @@ async function ytLoad(id,start){
     if(YTP){YTP.cueVideoById({videoId:id,startSeconds:start||0});ytClock={v:start||0,at:performance.now(),raw:-1};res(YTP);return}
     YTP=new YT.Player('yt',{videoId:id,playerVars:{playsinline:1,rel:0,modestbranding:1,controls:1,start:Math.floor(start||0)},
       events:{onReady:()=>res(YTP),onStateChange:e=>{if(e.data===0)onEnded();if(e.data===1||e.data===2)syncPlayBtn()},
-        onError:e=>{warn((e.data===101||e.data===150)?'O dono deste vídeo não deixa ele tocar fora do YouTube. Escolha outra música.':'O vídeo não carregou (erro '+e.data+').')}}});
+        onError:e=>{if((e.data===101||e.data===150||e.data===100)&&nextVideo())return;warn((e.data===101||e.data===150)?'O dono deste vídeo não deixa ele tocar fora do YouTube. Escolha outra música.':'O vídeo não carregou (erro '+e.data+').')}}});
   });
 }
 const ytPlaying=()=>!!(YTP&&YTP.getPlayerState&&YTP.getPlayerState()===1);
@@ -426,6 +443,7 @@ function newGame(o){
   show('tStage');
 }
 function startItem(it){
+  if(it.kind==='br')return startBr(it);
   if(it.kind==='mel')startMel(it);
   else{if(!canCtl()){show('tCfg');$('spState').textContent='Para tocar pelo Spotify, entre de novo aqui (é só uma vez).';return}startLrc(it)}
 }
@@ -450,6 +468,38 @@ async function startLrc(tr,opt={}){
   $('nxt').textContent='';
   if(G.kind==='sp'&&!opt.noPlay)await spPlay(tr.uri);
   syncPlayBtn();
+}
+
+// música com letra sincronizada + vídeo do YouTube (nota no seu tom)
+async function startBr(it){
+  newGame({kind:'ytl',item:it,title:it.title,artist:it.artist,off:0});G.L=[];G.vids=(it.vids||[]).slice();G.vi=0;
+  const cached=S.get('tk2.vid',{})[it.artist+'|'+it.raw];if(cached)G.vids.unshift([cached,0]);
+  warn('Carregando a letra e o vídeo…');$('nxt').textContent='';
+  try{
+    let r=it.lyr;
+    if(!r&&it.lrId){r=await fetch('https://lrclib.net/api/get/'+it.lrId).then(x=>x.ok?x.json():null).catch(()=>null)}
+    if(!r||!r.syncedLyrics)r=await lyricsForTrack({name:it.raw,artist:it.artist,dur:it.dur})||await lyricsForTrack({name:disp(it.raw),artist:it.artist});
+    if(G.item!==it)return;
+    it.lyr=r;G.L=r&&r.syncedLyrics?parseLRC(r.syncedLyrics):[];G.dur=(r&&r.duration)||it.dur||0;
+    if(G.dur&&!cached)G.vids.sort((x,y)=>Math.abs((x[1]||999)-G.dur)-Math.abs((y[1]||999)-G.dur)); // vídeo com a mesma duração da letra primeiro
+    if(!G.vids.length){showFix();return}
+    await ytLoad(G.vids[0][0],0);if(G.item!==it)return;
+    warn(G.L.length?'Aperte Tocar e cante. Se a letra adiantar ou atrasar, use −0,5s / +0,5s.':'Não achei letra sincronizada. A nota ainda vale pela afinação.');syncPlayBtn();
+  }catch(e){warn('Não consegui abrir esta música.')}
+}
+function nextVideo(){ // vídeo bloqueado fora do YouTube: tenta a próxima opção
+  if(G&&G.kind==='ytl'&&G.vids&&G.vi<G.vids.length-1){G.vi++;YTP.cueVideoById({videoId:G.vids[G.vi][0],startSeconds:0});warn('Esse vídeo não podia tocar aqui. Peguei outra versão: aperte Tocar.');return true}
+  if(G&&G.kind==='ytl'&&G.item&&G.item.kind==='br'){showFix();return true}
+  return false;
+}
+function showFix(){
+  const it=G.item,q=encodeURIComponent(it.artist+' '+disp(it.raw));
+  $('media').classList.add('off');
+  $('cur').innerHTML='<span class="msg">Não achei um vídeo que toque aqui. Abra a busca, copie o link de um vídeo e cole abaixo.</span>';
+  $('nxt').innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:16px;margin-top:10px"><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--paper)" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query='+q+'">Procurar no YouTube</a><input id="fixLink" placeholder="Cole o link aqui" style="min-height:48px;padding:0 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--plum);flex:1 1 200px"><button class="btn big" id="fixGo">Usar</button></div>';
+  $('fixGo').onclick=async e=>{e.stopPropagation();const m=$('fixLink').value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/)||$('fixLink').value.trim().match(/^([\w-]{11})$/);if(!m)return;
+    const c=S.get('tk2.vid',{});c[it.artist+'|'+it.raw]=m[1];S.set('tk2.vid',c);G.vids=[[m[1],0]];G.vi=0;await ytLoad(m[1],0);warn('Aperte Tocar e cante.');$('nxt').textContent=''};
+  $('fixLink').onclick=e=>e.stopPropagation();
 }
 // link colado do YouTube
 $('ytForm').onsubmit=async e=>{e.preventDefault();const v=$('ytLink').value.trim();const m=v.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/)||v.match(/^([\w-]{11})$/);
@@ -542,7 +592,7 @@ function stepMel(dt){
   const end=us.lines[us.lines.length-1].t1;$('progI').style.width=clamp(t/end*100,0,100)+'%';
   if(G.started&&!on&&t>end+500&&!G.done)onEnded();
 }
-function closeMelLine(L){const got=L.notes.reduce((s,n)=>s+n.w*Math.min(n.hit,n.t1-n.t0),0);if(!L.w)return;judge(Math.min(1,got/(L.w*.9)),L.notes.some(n=>n.seg.length))}
+function closeMelLine(L){if(!mic)return;const got=L.notes.reduce((s,n)=>s+n.w*Math.min(n.hit,n.t1-n.t0),0);if(!L.w)return;judge(Math.min(1,got/(L.w*.9)),L.notes.some(n=>n.seg.length))}
 function renderMelLyrics(us,li,t){
   const L=us.lines[li],N=us.lines[li+1];
   if(G.lr!==li){G.lr=li;$('cur').innerHTML=L.notes.map((n,k)=>'<span class="sy'+(n.type==='*'?' gold':'')+'" data-k="'+k+'">'+esc(n.tx)+'</span>').join('')+'<span class="cd" id="cd"></span>';$('nxt').textContent=N?N.notes.map(n=>n.tx).join(''):''}
@@ -569,7 +619,7 @@ function stepLrc(dt,now){
   if(G.dur&&t>G.dur-.5&&!G.done&&G.sc.lineRates.length)onEnded();
 }
 function freeKey(){const h=G.sc.keyHist,tot=h.reduce((a,b)=>a+b,0);if(tot<3)return null;const maj=[0,2,4,5,7,9,11];let br=0,bs=-1;for(let r=0;r<12;r++){let s=0;for(const k of maj)s+=h[(r+k)%12];if(s>bs){bs=s;br=r}}return new Set(maj.map(k=>(br+k)%12))}
-function closeLrcLine(){const c=G.cl;G.cl=null;if(!c)return;const pres=Math.min(1,c.v/(c.win*.55)),q=c.v?c.acc/c.v:0;judge(pres*(.35+.65*q),c.v>0)}
+function closeLrcLine(){const c=G.cl;G.cl=null;if(!c||!mic)return;const pres=Math.min(1,c.v/(c.win*.55)),q=c.v?c.acc/c.v:0;judge(pres*(.35+.65*q),c.v>0)}
 
 /* ---------- fim e resultado ---------- */
 function onEnded(){if(!G||G.done)return;finishGame(false)}
