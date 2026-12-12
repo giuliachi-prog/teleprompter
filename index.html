@@ -145,10 +145,14 @@ async function getLyrics(title,artist,album,dur){
   }catch(e){}
   if(!r||!r.syncedLyrics){
     try{
-      const s=await fetch('https://lrclib.net/api/search?'+q({track_name:clean(title),artist_name:artist}));
-      if(s.ok){const l=await s.json();
-        const pick=l.filter(x=>x.syncedLyrics).sort((a,b)=>dur?Math.abs(a.duration-dur)-Math.abs(b.duration-dur):0)[0]||l.find(x=>x.plainLyrics)||l.find(x=>x.instrumental);
+      for(const qs of [q({track_name:clean(title),artist_name:artist}),q({q:clean(title)+' '+artist})]){
+      if(r&&r.syncedLyrics)break;
+      const s=await fetch('https://lrclib.net/api/search?'+qs);
+      if(s.ok){let l=await s.json();l=l.filter(x=>(x.artistName||'').toLowerCase().includes(artist.toLowerCase().split(' ')[0]));
+        const ex=x=>(x.trackName||'').toLowerCase()===clean(title).toLowerCase()?0:1;
+        const pick=l.filter(x=>x.syncedLyrics).sort((a,b)=>ex(a)-ex(b)||(dur?Math.abs(a.duration-dur)-Math.abs(b.duration-dur):0))[0]||l.find(x=>x.plainLyrics)||l.find(x=>x.instrumental);
         if(pick&&(!r||pick.syncedLyrics))r=pick}
+      }
     }catch(e){return null}
   }
   const res=r?{synced:r.syncedLyrics||'',plain:r.plainLyrics||'',inst:!!r.instrumental,dur:r.duration}:{synced:'',plain:'',inst:false,none:true};
