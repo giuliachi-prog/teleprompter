@@ -35,6 +35,10 @@ h1 small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
 .ln{margin:0 0 .4em;opacity:.3;transition:opacity .2s,color .2s;cursor:pointer}
 .ln.past{opacity:.18}
 .ln.cur{opacity:1;color:var(--acc)}
+#lyrics.idle .ln,#lyrics.read .ln{opacity:1;color:var(--ink)}
+#lyrics.read .ln.inst,#lyrics.idle .ln.inst{color:var(--muted)}
+#read{background:var(--ink);color:var(--bg);border-color:var(--ink);font-size:18px}
+#read.on{background:var(--acc);color:#111;border-color:var(--acc)}
 .ln.inst{color:var(--muted);font-size:.6em}
 .msg{font-size:.5em;opacity:.8;font-weight:600}
 .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
@@ -42,6 +46,9 @@ h1 small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
 .ctl input[type=range]{width:100px;accent-color:var(--acc)}
 #offv{min-width:56px;text-align:center;font-size:14px}
 #play.on{background:var(--acc);color:#111}
+#auto{background:var(--hot);color:#000;border-color:var(--hot);font-size:18px}
+#auto.on{background:var(--acc);border-color:var(--acc)}
+#spdv{min-width:48px;text-align:center;font-size:14px}
 
 .pane{max-width:900px;margin:0 auto;padding:18px 14px 40px}
 .pane h2{font-size:22px;margin:0 0 10px}
@@ -75,6 +82,9 @@ ol{padding-left:20px}li{margin-bottom:6px}
 <section id="vStage">
   <div id="stage" tabindex="0" aria-label="Letra"><div id="lyrics"></div></div>
   <div class="ctl">
+    <button id="read">📖 Só ler</button>
+    <button id="auto">⏬ Rolagem automática</button>
+    <button id="spdM">− lento</button><span id="spdv">100%</span><button id="spdP">+ rápido</button>
     <button id="play" title="Começar a música ao vivo">▶ Começar</button>
     <button id="next">Próxima música ⏭</button>
     <button id="offM">−0,5s</button><span id="offv">0,0s</span><button id="offP">+0,5s</button>
@@ -87,7 +97,8 @@ ol{padding-left:20px}li{margin-bottom:6px}
 <section id="vSet" class="pane hide">
   <h2>Setlist</h2>
   <p class="hint">Toque numa música para ver a letra. Quando ela tocar no Spotify, o palco troca sozinho.</p>
-  <div class="row"><button id="check">Verificar letras de todas</button></div>
+  <div class="row"><button id="check">Verificar letras de todas</button><button id="offline" class="green">💾 Baixar versão offline (com as letras)</button></div>
+  <p class="hint" id="offMsg">A versão offline é um arquivo só seu, salvo neste aparelho: abre sem internet.</p>
   <div class="set" id="setList"></div>
 </section>
 
@@ -124,6 +135,7 @@ for(const k in views)$(k).onclick=()=>show(k);
 /* ---------- lyrics (LRCLIB) ---------- */
 const clean=s=>s.replace(/\s+-\s+.*$/,'').replace(/\s*[\(\[].*?(remaster|live|version|mono|stereo|edit|ao vivo).*?[\)\]]/ig,'').trim();
 const lyrCache=S.get('tp.lyr',{});
+if(window.PRELOAD)for(const k in window.PRELOAD)if(!lyrCache[k])lyrCache[k]=window.PRELOAD[k];
 function parseLRC(t){
   const out=[];
   for(const raw of t.split('\n')){
@@ -189,7 +201,7 @@ function setLine(i){
   const el=ps[Math.max(0,i)];if(!el)return;
   const st=$('stage');st.scrollTo({top:el.offsetTop-st.clientHeight*.36+el.offsetHeight/2,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
-$('lyrics').onclick=e=>{const p=e.target.closest('.ln[data-i]');if(!p||plain)return;const i=+p.dataset.i;
+$('lyrics').onclick=e=>{const p=e.target.closest('.ln[data-i]');if(!p||plain||readMode)return;const i=+p.dataset.i;
   // resync: make this line current now
   const pos=nowPos();if(pos==null)return;offset=L[i].t-pos+0.05;saveOff()};
 const fmtOff=()=>(offset>=0?'+':'')+offset.toFixed(1).replace('.',',')+'s';
@@ -204,13 +216,35 @@ function nowPos(){
   if(sp)return (sp.progress+(sp.playing?performance.now()-sp.at:0))/1000;
   return null;
 }
-function tick(){
-  const p=nowPos();
+let readMode=S.get('tp.read',false);
+function applyRead(){$('read').classList.toggle('on',readMode);$('read').textContent=readMode?'📖 Só ler: LIGADO (rolagem com o dedo)':'📖 Só ler';$('lyrics').classList.toggle('read',readMode)}
+$('read').onclick=()=>{readMode=!readMode;S.set('tp.read',readMode);applyRead()};
+applyRead();
+let autoOn=false,spd=1,autoAcc=0,autoLast=0;
+function songSpan(){if(L.length>1&&!plain){const ts=L.filter(l=>l.x).map(l=>l.t);return Math.max(30,ts[ts.length-1]-ts[0]+4)}return Math.max(60,(dur||210)-25)}
+function stopAuto(){autoOn=false;$('auto').classList.remove('on');$('auto').textContent='⏬ Rolagem automática'}
+$('auto').onclick=()=>{
+  if(autoOn){stopAuto();return}
+  if(sim){$('play').click()}
+  autoOn=true;autoLast=0;autoAcc=0;$('auto').classList.add('on');$('auto').textContent='⏸ Pausar rolagem';
+};
+const spdShow=()=>{$('spdv').textContent=Math.round(spd*100)+'%'};
+$('spdM').onclick=()=>{spd=Math.max(.3,spd-.1);spdShow()};$('spdP').onclick=()=>{spd=Math.min(3,spd+.1);spdShow()};
+function autoStep(t){
+  if(autoOn){const st=$('stage');const dt=autoLast?(t-autoLast)/1000:0;autoLast=t;
+    const h=$('lyrics').scrollHeight;autoAcc+=dt*spd*h/songSpan();
+    if(autoAcc>=1){st.scrollTop+=Math.floor(autoAcc);autoAcc%=1}}
+  else autoLast=0;
+}
+function tick(t){
+  autoStep(t);
+  const p=(readMode||autoOn)?null:nowPos();
+  $('lyrics').classList.toggle('idle',p==null);
   if(p!=null){setLine(lineAt(p+offset));if(dur)$('barI').style.width=Math.min(100,p/dur*100)+'%'}
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
-$('play').onclick=()=>{if(sim){sim=null;$('play').classList.remove('on');$('play').textContent='▶ Começar'}else{sim={start:performance.now()};$('play').classList.add('on');$('play').textContent='■ Parar'}};
+$('play').onclick=()=>{if(sim){sim=null;$('play').classList.remove('on');$('play').textContent='▶ Começar'}else{if(autoOn)stopAuto();if(readMode){readMode=false;S.set('tp.read',false);applyRead()}offset=0;saveOff();sim={start:performance.now()};$('play').classList.add('on');$('play').textContent='■ Parar'}};
 
 /* ---------- setlist ---------- */
 let selIdx=-1;
@@ -221,7 +255,7 @@ renderSet();
 async function openSong(i){
   selIdx=i;const [t,a]=SETLIST[i];
   $('lyrics').innerHTML='<p class="ln cur msg">Carregando '+esc(t)+'…</p>';show('tStage');
-  dur=0;const d=await getLyrics(t,a,'',0);dur=d&&d.dur||0;load(t,a,d);
+  dur=0;const d=await getLyrics(t,a,'',0);dur=d&&d.dur||0;load(t,a,d);if(autoOn){stopAuto()}
   if(sim){sim={start:performance.now()}}
 }
 $('setList').onclick=e=>{const b=e.target.closest('.song');if(b)openSong(+b.dataset.i)};
@@ -237,6 +271,23 @@ $('check').onclick=async()=>{
     else{el.textContent='não achada';el.className='st no'}
   }
   $('check').disabled=false;
+};
+
+$('offline').onclick=async()=>{
+  const m=t=>$('offMsg').textContent=t;
+  $('offline').disabled=true;m('Juntando as letras…');
+  try{
+    const pack={};
+    for(const [t,a] of SETLIST){const d=await getLyrics(t,a,'',0);if(d&&!d.none)pack[(clean(t)+'|'+a).toLowerCase()]=d}
+    let src=window.PRELOAD_SRC||await fetch(location.origin+location.pathname,{cache:'no-store'}).then(r=>r.text());
+    const inj='<script>window.PRELOAD='+JSON.stringify(pack).replace(/</g,'\\u003c')+';window.PRELOAD_SRC=null<\/script>\n';
+    src=src.replace(/<script>window\.PRELOAD=[^\n]*\n/,'');
+    const i=src.lastIndexOf('<script>\n{');src=src.slice(0,i)+inj+src.slice(i);
+    const url=URL.createObjectURL(new Blob([src],{type:'text/html'}));
+    const a=document.createElement('a');a.href=url;a.download='teleprompter-offline.html';document.body.appendChild(a);a.click();a.remove();
+    m('Pronto: '+Object.keys(pack).length+' letras salvas em teleprompter-offline.html (pasta Downloads). Abra esse arquivo no navegador quando estiver sem internet.');
+  }catch(e){m('Não deu para gerar agora: '+e.message)}
+  $('offline').disabled=false;
 };
 
 /* ---------- Spotify auth (PKCE) ---------- */
@@ -319,6 +370,7 @@ $('mirror').onclick=()=>{$('stage').classList.toggle('mirror');saveSet()};
 $('full').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(()=>{})};
 // pedal Bluetooth / setas: linha seguinte ou anterior (ressincroniza o tempo)
 function jumpLine(d){
+  if(readMode||autoOn){$('stage').scrollBy({top:d*$('stage').clientHeight*.5,behavior:'smooth'});return}
   if(!L.length)return;
   const target=Math.max(0,Math.min(L.length-1,curLine+d));
   if(plain){setLine(target);return}
@@ -328,7 +380,8 @@ function jumpLine(d){
 }
 document.addEventListener('keydown',e=>{
   if(/INPUT/.test(e.target.tagName))return;
-  if(['PageDown','ArrowDown','ArrowRight',' ','Enter'].includes(e.key)){e.preventDefault();jumpLine(1)}
+  if(e.key===' '){e.preventDefault();$('auto').click();return}
+  if(['PageDown','ArrowDown','ArrowRight','Enter'].includes(e.key)){e.preventDefault();jumpLine(1)}
   if(['PageUp','ArrowUp','ArrowLeft'].includes(e.key)){e.preventDefault();jumpLine(-1)}
   if(e.key==='n'||e.key==='N')openSong(Math.min(SETLIST.length-1,selIdx+1));
 });
