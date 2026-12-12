@@ -28,7 +28,7 @@ h1 small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
 #nowText{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bar{height:3px;background:var(--line)}#bar i{display:block;height:100%;width:0;background:var(--hot)}
 
-#stage{height:calc(100dvh - 190px);min-height:320px;overflow-y:auto;padding:36vh 6vw 60vh;scrollbar-width:none;position:relative}
+#stage{height:calc(100dvh - 160px);min-height:320px;overflow-y:auto;padding:36vh 6vw 60vh;scrollbar-width:none;position:relative}
 #stage::-webkit-scrollbar{display:none}
 #stage.mirror{transform:scaleX(-1)}
 #lyrics{font-weight:800;line-height:1.25;font-size:var(--fs,42px)}
@@ -43,7 +43,13 @@ h1 small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
 #read.on{background:var(--acc);color:#111;border-color:var(--acc)}
 .ln.inst{color:var(--muted);font-size:.6em}
 .msg{font-size:.5em;opacity:.8;font-weight:600}
-.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
+.ctl{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#17171bf2;border-top:1px solid var(--line);backdrop-filter:blur(6px)}
+.more{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding-top:6px;border-top:1px solid var(--line)}
+.more.hide{display:none}
+.lbl{font-size:14px;color:var(--muted)}
+#cfgBtn{min-width:48px;font-size:20px}
+#cfgBtn[aria-expanded=true]{background:var(--ink);color:var(--bg)}
+@media(max-width:600px){.ctl button{padding:0 10px;font-size:15px}#auto,#read{font-size:16px}}
 .ctl label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
 .ctl input[type=range]{width:100px;accent-color:var(--acc)}
 #offv{min-width:56px;text-align:center;font-size:14px}
@@ -88,11 +94,14 @@ ol{padding-left:20px}li{margin-bottom:6px}
     <button id="auto">⏬ Rolagem automática</button>
     <button id="spdM">− lento</button><span id="spdv">100%</span><button id="spdP">+ rápido</button>
     <button id="play" title="Começar a música ao vivo">▶ Começar</button>
-    <button id="next">Próxima música ⏭</button>
-    <button id="offM">−0,5s</button><span id="offv">0,0s</span><button id="offP">+0,5s</button>
+    <button id="next">Próxima ⏭</button>
+    <button id="cfgBtn" aria-expanded="false" title="Ajustes">⚙</button>
+    <div id="more" class="more hide">
+    <span class="lbl">Tempo</span><button id="offM">−0,5s</button><span id="offv">0,0s</span><button id="offP">+0,5s</button>
     <label>Tamanho <input id="size" type="range" min="24" max="96" value="42"></label>
     <button id="mirror">Espelhar</button>
     <button id="full">Tela cheia</button>
+    </div>
   </div>
 </section>
 
@@ -406,6 +415,7 @@ document.addEventListener('keydown',e=>{
   if(['PageUp','ArrowUp','ArrowLeft'].includes(e.key)){e.preventDefault();jumpLine(-1)}
   if(e.key==='n'||e.key==='N')openSong(Math.min(SETLIST.length-1,selIdx+1));
 });
+$('cfgBtn').onclick=()=>{const h=$('more').classList.toggle('hide');$('cfgBtn').setAttribute('aria-expanded',!h)};
 $('next').onclick=()=>openSong(Math.min(SETLIST.length-1,selIdx+1));
 // manter a tela acesa
 let wl=null;const wake=async()=>{try{wl=await navigator.wakeLock.request('screen')}catch(e){}};
