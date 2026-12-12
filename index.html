@@ -32,9 +32,9 @@ h1 small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
 #stage::-webkit-scrollbar{display:none}
 #stage.mirror{transform:scaleX(-1)}
 #lyrics{font-weight:800;line-height:1.25;font-size:var(--fs,42px)}
-.ln{margin:0 0 .4em;opacity:.3;transition:opacity .2s,color .2s;cursor:pointer}
-.ln.past{opacity:.18}
-.ln.cur{opacity:1;color:var(--acc)}
+.ln{margin:0 0 .4em;opacity:1;color:#fff;transition:color .2s;cursor:pointer}
+.ln.past{opacity:.6}
+.ln.cur{opacity:1;color:#ff8a00}
 #lyrics.idle .ln,#lyrics.read .ln{opacity:1;color:var(--ink)}
 #lyrics.read .ln.inst,#lyrics.idle .ln.inst{color:var(--muted)}
 #read{background:var(--ink);color:var(--bg);border-color:var(--ink);font-size:18px}
@@ -237,11 +237,17 @@ function autoStep(t){
     if(autoAcc>=1){st.scrollTop+=Math.floor(autoAcc);autoAcc%=1}}
   else autoLast=0;
 }
+function endSong(){
+  sim=null;$('play').classList.remove('on');$('play').textContent='▶ Começar';
+  if(selIdx>=0&&selIdx<SETLIST.length-1){openSong(selIdx+1).then(()=>$('lyrics').insertAdjacentHTML('afterbegin','<p class="ln msg" style="color:#ff8a00">Próxima música carregada: aperte ▶ Começar quando a banda entrar</p>'))}
+  else $('lyrics').insertAdjacentHTML('afterbegin','<p class="ln msg" style="color:#ff8a00">Fim da setlist 🤘</p>');
+}
 function tick(t){
   autoStep(t);
   const p=(readMode||autoOn)?null:nowPos();
   $('lyrics').classList.toggle('idle',p==null);
-  if(p!=null){setLine(lineAt(p+offset));if(dur)$('barI').style.width=Math.min(100,p/dur*100)+'%'}
+  if(p!=null&&sim&&dur&&p>dur+1){endSong()}
+  else if(p!=null){setLine(lineAt(p+offset));if(dur)$('barI').style.width=Math.min(100,p/dur*100)+'%'}
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
@@ -281,7 +287,7 @@ $('offline').onclick=async()=>{
     const pack={};
     for(const [t,a] of SETLIST){const d=await getLyrics(t,a,'',HINT[t]||0);if(d&&!d.none)pack[(clean(t)+'|'+a).toLowerCase()]=d}
     let src=window.PRELOAD_SRC||await fetch(location.origin+location.pathname,{cache:'no-store'}).then(r=>r.text());
-    const inj='<script>window.PRELOAD='+JSON.stringify(pack).replace(/</g,'\\u003c')+';window.PRELOAD_SRC=null<\/script>\n';
+    const inj='<scr'+'ipt>window.PRELOAD='+JSON.stringify(pack).replace(/</g,'\\u003c')+';window.PRELOAD_SRC=null<\/script>\n';
     src=src.replace(/<script>window\.PRELOAD=[^\n]*\n/,'');
     const i=src.lastIndexOf('<script>\n{');src=src.slice(0,i)+inj+src.slice(i);
     const url=URL.createObjectURL(new Blob([src],{type:'text/html'}));
