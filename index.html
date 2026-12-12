@@ -126,6 +126,7 @@ const SETLIST=[
  ['Slave New World','Sepultura'],['South Of Heaven','Slayer'],['Silvera','Gojira'],
  ['Bark at the Moon','Ozzy Osbourne'],['Territory','Sepultura'],['Bodies','Drowning Pool']
 ];
+const HINT={"Symphony Of Destruction":246};
 
 /* ---------- views ---------- */
 const views={tSet:'vSet',tStage:'vStage',tCfg:'vCfg'};
@@ -148,7 +149,7 @@ function parseLRC(t){
 }
 async function getLyrics(title,artist,album,dur){
   const key=(clean(title)+'|'+artist).toLowerCase();
-  if(lyrCache[key])return lyrCache[key];
+  if(lyrCache[key]&&!(dur&&lyrCache[key].dur&&Math.abs(lyrCache[key].dur-dur)>20))return lyrCache[key];
   const q=p=>Object.entries(p).filter(([,v])=>v).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
   let r=null;
   try{
@@ -255,7 +256,7 @@ renderSet();
 async function openSong(i){
   selIdx=i;const [t,a]=SETLIST[i];
   $('lyrics').innerHTML='<p class="ln cur msg">Carregando '+esc(t)+'…</p>';show('tStage');
-  dur=0;const d=await getLyrics(t,a,'',0);dur=d&&d.dur||0;load(t,a,d);if(autoOn){stopAuto()}
+  dur=0;const d=await getLyrics(t,a,'',HINT[t]||0);dur=d&&d.dur||0;load(t,a,d);if(autoOn){stopAuto()}
   if(sim){sim={start:performance.now()}}
 }
 $('setList').onclick=e=>{const b=e.target.closest('.song');if(b)openSong(+b.dataset.i)};
@@ -263,7 +264,7 @@ $('check').onclick=async()=>{
   $('check').disabled=true;
   for(let i=0;i<SETLIST.length;i++){
     const el=$('st'+i);el.textContent='…';el.className='st';
-    const d=await getLyrics(...SETLIST[i],'',0);
+    const d=await getLyrics(SETLIST[i][0],SETLIST[i][1],'',HINT[SETLIST[i][0]]||0);
     if(!d){el.textContent='erro de rede';el.className='st no'}
     else if(d.synced){el.textContent='✓ sincronizada';el.className='st ok'}
     else if(d.inst){el.textContent='instrumental';el.className='st meh'}
@@ -278,7 +279,7 @@ $('offline').onclick=async()=>{
   $('offline').disabled=true;m('Juntando as letras…');
   try{
     const pack={};
-    for(const [t,a] of SETLIST){const d=await getLyrics(t,a,'',0);if(d&&!d.none)pack[(clean(t)+'|'+a).toLowerCase()]=d}
+    for(const [t,a] of SETLIST){const d=await getLyrics(t,a,'',HINT[t]||0);if(d&&!d.none)pack[(clean(t)+'|'+a).toLowerCase()]=d}
     let src=window.PRELOAD_SRC||await fetch(location.origin+location.pathname,{cache:'no-store'}).then(r=>r.text());
     const inj='<script>window.PRELOAD='+JSON.stringify(pack).replace(/</g,'\\u003c')+';window.PRELOAD_SRC=null<\/script>\n';
     src=src.replace(/<script>window\.PRELOAD=[^\n]*\n/,'');
