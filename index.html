@@ -49,13 +49,14 @@ h1 small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
 .lbl{font-size:14px;color:var(--muted)}
 #cfgBtn{min-width:48px;font-size:20px}
 #cfgBtn[aria-expanded=true]{background:var(--ink);color:var(--bg)}
-@media(max-width:600px){.ctl button{padding:0 10px;font-size:15px}#auto,#read{font-size:16px}}
+@media(max-width:600px){.ctl button{padding:0 10px;font-size:15px}#play{font-size:17px}}
 .ctl label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
 .ctl input[type=range]{width:100px;accent-color:var(--acc)}
 #offv{min-width:56px;text-align:center;font-size:14px}
 #play.on{background:var(--acc);color:#111}
-#auto{background:var(--hot);color:#000;border-color:var(--hot);font-size:18px}
-#auto.on{background:var(--acc);border-color:var(--acc)}
+#play{background:var(--hot);color:#000;border-color:var(--hot);font-size:18px}
+#auto.on{background:var(--acc);color:#111;border-color:var(--acc)}
+#play.on{border-color:var(--acc)}
 #spdv{min-width:48px;text-align:center;font-size:14px}
 
 .pane{max-width:900px;margin:0 auto;padding:18px 14px 40px}
@@ -90,10 +91,10 @@ ol{padding-left:20px}li{margin-bottom:6px}
 <section id="vStage">
   <div id="stage" tabindex="0" aria-label="Letra"><div id="lyrics"></div></div>
   <div class="ctl">
-    <button id="read">📖 Só ler</button>
-    <button id="auto">⏬ Rolagem automática</button>
+    <button id="play" title="Segue o tempo de cada frase">▶ Começar</button>
+    <button id="auto">⏬ Rolagem constante</button>
     <button id="spdM">− lento</button><span id="spdv">100%</span><button id="spdP">+ rápido</button>
-    <button id="play" title="Começar a música ao vivo">▶ Começar</button>
+    <button id="read">📖 Só ler</button>
     <button id="next">Próxima ⏭</button>
     <button id="cfgBtn" aria-expanded="false" title="Ajustes">⚙</button>
     <div id="more" class="more hide">
@@ -245,7 +246,7 @@ $('read').onclick=()=>{readMode=!readMode;S.set('tp.read',readMode);applyRead()}
 applyRead();
 let autoOn=false,spd=1,autoAcc=0,autoLast=0;
 function songSpan(){if(L.length>1&&!plain){const ts=L.filter(l=>l.x).map(l=>l.t);return Math.max(30,ts[ts.length-1]-ts[0]+4)}return Math.max(60,(dur||210)-25)}
-function stopAuto(){autoOn=false;$('auto').classList.remove('on');$('auto').textContent='⏬ Rolagem automática'}
+function stopAuto(){autoOn=false;$('auto').classList.remove('on');$('auto').textContent='⏬ Rolagem constante'}
 $('auto').onclick=()=>{
   if(autoOn){stopAuto();return}
   if(sim){$('play').click()}
