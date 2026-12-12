@@ -34,6 +34,8 @@ h1 small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
 #lyrics{font-weight:800;line-height:1.25;font-size:var(--fs,42px)}
 .ln{margin:0 0 .4em;opacity:1;color:#fff;transition:color .2s;cursor:pointer}
 .ln.past{opacity:.6}
+.tm{font-size:.38em;color:#9a9aa2;font-weight:600;margin-right:.5em;vertical-align:middle;font-variant-numeric:tabular-nums}
+.ln.cur .tm{color:#ff8a00}
 .ln.cur{opacity:1;color:#ff8a00}
 #lyrics.idle .ln,#lyrics.read .ln{opacity:1;color:var(--ink)}
 #lyrics.read .ln.inst,#lyrics.idle .ln.inst{color:var(--muted)}
@@ -69,7 +71,7 @@ ol{padding-left:20px}li{margin-bottom:6px}
 </head>
 <body>
 <header>
-  <h1>Teleprompter <small>Criciúma Metal Fest (Sem Filtro)</small></h1>
+  <h1>Teleprompter <small>Criciúma Metal Fest (Sem Filtro) · 22 músicas</small></h1>
   <nav class="tabs">
     <button id="tSet" aria-pressed="false">Setlist</button>
     <button id="tStage" aria-pressed="true">Palco</button>
@@ -120,13 +122,32 @@ const $=id=>document.getElementById(id);
 const S={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+// setlist = playlist do Spotify (tempos das versões da playlist)
 const SETLIST=[
- ['Creeping Death','Metallica'],['Ace of Spades','Motörhead'],['Symphony Of Destruction','Megadeth'],
- ['Refuse / Resist','Sepultura'],['For Whom The Bell Tolls','Metallica'],['Stranded','Gojira'],
- ['Slave New World','Sepultura'],['South Of Heaven','Slayer'],['Silvera','Gojira'],
- ['Bark at the Moon','Ozzy Osbourne'],['Territory','Sepultura'],['Bodies','Drowning Pool']
+ ["Creeping Death", "Metallica", 395],
+ ["Ace of Spades", "Motörhead", 168],
+ ["Symphony Of Destruction", "Megadeth", 241],
+ ["Refuse / Resist", "Sepultura", 199],
+ ["For Whom The Bell Tolls", "Metallica", 309],
+ ["Stranded", "Gojira", 269],
+ ["Slave New World", "Sepultura", 175],
+ ["South Of Heaven", "Slayer", 298],
+ ["Silvera", "Gojira", 212],
+ ["Bark at the Moon", "Ozzy Osbourne", 269],
+ ["Territory", "Sepultura", 287],
+ ["Bodies", "Drowning Pool", 201],
+ ["Holy Wars...The Punishment Due", "Megadeth", 392],
+ ["Battery", "Metallica", 312],
+ ["Bloodline", "Slayer", 216],
+ ["Eye of the Beholder", "Metallica", 385],
+ ["Painkiller", "Judas Priest", 365],
+ ["Blacklist", "Exodus", 376],
+ ["Davidian", "Machine Head", 296],
+ ["Revolution Is My Name", "Pantera", 316],
+ ["Skeletons Of Society", "Slayer", 280],
+ ["Got The Time", "Anthrax", 164]
 ];
-const HINT={"Symphony Of Destruction":246};
+const HINT={};for(const [t,,d] of SETLIST)HINT[t]=d;
 
 /* ---------- views ---------- */
 const views={tSet:'vSet',tStage:'vStage',tCfg:'vCfg'};
@@ -149,7 +170,7 @@ function parseLRC(t){
 }
 async function getLyrics(title,artist,album,dur){
   const key=(clean(title)+'|'+artist).toLowerCase();
-  if(lyrCache[key]&&!(dur&&lyrCache[key].dur&&Math.abs(lyrCache[key].dur-dur)>20))return lyrCache[key];
+  if(lyrCache[key]&&!(dur&&lyrCache[key].dur&&Math.abs(lyrCache[key].dur-dur)>8))return lyrCache[key];
   const q=p=>Object.entries(p).filter(([,v])=>v).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
   let r=null;
   try{
@@ -186,7 +207,8 @@ function load(title,artist,data){
   else if(data.inst){h+='<p class="ln inst">♪ Instrumental ♪</p>'}
   else if(data.synced){L=parseLRC(data.synced);dur=data.dur||dur}
   else{plain=true;dur=data.dur||dur;L=data.plain.split('\n').filter(x=>x.trim()).map(x=>({t:0,x:x.trim()}));h+='<p class="ln msg">Sem tempos sincronizados: rolagem proporcional à duração.</p>'}
-  h+=L.map((l,i)=>'<p class="ln'+(l.x?'':' inst')+'" data-i="'+i+'">'+(l.x?esc(l.x):'♪')+'</p>').join('');
+  const mm=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+  h+=L.map((l,i)=>'<p class="ln'+(l.x?'':' inst')+'" data-i="'+i+'">'+(plain?'':'<small class="tm">'+mm(l.t)+'</small>')+(l.x?esc(l.x):'♪')+'</p>').join('');
   $('lyrics').innerHTML=h;
   $('stage').scrollTop=0;
 }
