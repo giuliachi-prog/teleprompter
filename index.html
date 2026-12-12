@@ -107,7 +107,7 @@ ol{padding-left:20px}li{margin-bottom:6px}
 
 <section id="vSet" class="pane hide">
   <h2>Setlist</h2>
-  <p class="hint">Toque numa música para ver a letra. Quando ela tocar no Spotify, o palco troca sozinho.</p>
+  <p class="hint">Toque numa música para ver a letra. Com o Spotify conectado (só na versão online), o palco troca sozinho.</p>
   <div class="row"><button id="check">Verificar letras de todas</button><button id="offline" class="green">💾 Baixar versão offline (com as letras)</button></div>
   <p class="hint" id="offMsg">A versão offline é um arquivo só seu, salvo neste aparelho: abre sem internet.</p>
   <div class="set" id="setList"></div>
@@ -388,7 +388,10 @@ async function poll(){
   }catch(e){status(false,'Sem conexão')}
   finally{busy=false}
 }
-handleRedirect().then(()=>{poll();setInterval(poll,2000)});
+const OFF=!!window.PRELOAD||location.protocol==='file:';
+if(OFF){$('tCfg').classList.add('hide');$('now').classList.add('hide');$('bar').classList.add('hide')}
+else handleRedirect().then(()=>{poll();setInterval(poll,2000)});
+openSong(0);
 
 /* ---------- settings / pedal ---------- */
 const set=S.get('tp.set',{size:42,mirror:false});
