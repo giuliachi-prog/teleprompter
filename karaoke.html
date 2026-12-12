@@ -182,6 +182,9 @@ code{background:#ffffff14;padding:2px 6px;border-radius:6px;overflow-wrap:anywhe
   <h2>Nota</h2>
   <p>Quanto a voz pode fugir da nota certa e ainda contar.</p>
   <div class="seg" id="diff"><button class="btn" data-d="2">Fácil</button><button class="btn" data-d="1">Normal</button><button class="btn" data-d="0">Difícil</button></div>
+  <h2>Sensibilidade do microfone</h2>
+  <p>Se a nota diz que você não cantou mas você cantou, aumente. Se ela pontua com você calada (pegando a música), diminua.</p>
+  <div class="seg" id="sens"><button class="btn" data-s="1">Baixa</button><button class="btn" data-s="2">Média</button><button class="btn" data-s="3">Alta</button></div>
   <h2>Atraso do microfone</h2>
   <p>Se a sua linha azul aparece sempre um pouco depois da barra, aumente.</p>
   <div class="field"><input type="range" id="lag" min="0" max="400" step="20"><b id="lagV"></b></div>
@@ -217,14 +220,16 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const SONG_URL=id=>'https://raw.githubusercontent.com/Asvarox/allkaraoke/master/public/songs/'+encodeURIComponent(id)+'.txt';
 
 /* ---------- ajustes ---------- */
-const cfg=Object.assign({diff:1,lag:100,size:40,singer:true},S.get('tk2.cfg',{}));
+const cfg=Object.assign({diff:1,lag:100,size:40,singer:true,sens:2},S.get('tk2.cfg',{}));
 const saveCfg=()=>S.set('tk2.cfg',cfg);
 function applyCfg(){
   document.documentElement.style.setProperty('--fs',cfg.size+'px');$('size').value=cfg.size;$('sizeV').textContent=cfg.size+' px';
   $('lag').value=cfg.lag;$('lagV').textContent=cfg.lag+' ms';
+  document.querySelectorAll('#sens [data-s]').forEach(b=>b.classList.toggle('sel',+b.dataset.s===cfg.sens));
   document.querySelectorAll('#diff [data-d]').forEach(b=>b.classList.toggle('sel',+b.dataset.d===cfg.diff));
   $('keyBtn').textContent=cfg.singer?'Tom do cantor':'Meu tom';$('keyBtn').classList.toggle('sel',!cfg.singer);
 }
+$('sens').onclick=e=>{const b=e.target.closest('[data-s]');if(b){cfg.sens=+b.dataset.s;saveCfg();applyCfg()}};
 $('diff').onclick=e=>{const b=e.target.closest('[data-d]');if(b){cfg.diff=+b.dataset.d;saveCfg();applyCfg()}};
 $('lag').oninput=()=>{cfg.lag=+$('lag').value;saveCfg();applyCfg()};
 $('size').oninput=()=>{cfg.size=+$('size').value;saveCfg();applyCfg()};
@@ -376,18 +381,20 @@ function ytTime(){ // relógio suave: o player só atualiza o tempo algumas veze
 /* ---------- microfone ---------- */
 let mic=null,pitch=null,frameN=0;
 async function micOn(){
-  try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
+  try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     const ctx=new (window.AudioContext||window.webkitAudioContext)();const an=ctx.createAnalyser();an.fftSize=2048;ctx.createMediaStreamSource(stream).connect(an);
     mic={ctx,an,stream,buf:new Float32Array(an.fftSize)};$('mic').classList.add('on');$('mic').textContent='🎤 Ligado';S.set('tk2.mic',true);return true}
   catch(e){warn(e.name==='NotAllowedError'?'O microfone foi bloqueado. Libere no cadeado ao lado do endereço e toque em Microfone de novo.':'Não consegui usar o microfone: '+e.message);return false}
 }
 function micOff(){if(!mic)return;mic.stream.getTracks().forEach(t=>t.stop());mic.ctx.close();mic=null;pitch=null;$('mic').classList.remove('on');$('mic').textContent='🎤 Microfone';$('tuner').textContent='';S.set('tk2.mic',false)}
 $('mic').onclick=()=>mic?micOff():micOn();
+const SENS={1:[.012,.75],2:[.005,.62],3:[.0025,.5]};let micRms=0,deaf=0;
 function detect(buf,sr){
-  let rms=0;for(let k=0;k<buf.length;k++)rms+=buf[k]*buf[k];rms=Math.sqrt(rms/buf.length);if(rms<0.012)return null;
+  const [g0,c0]=SENS[cfg.sens]||SENS[2];
+  let rms=0;for(let k=0;k<buf.length;k++)rms+=buf[k]*buf[k];rms=Math.sqrt(rms/buf.length);micRms=rms;if(rms<g0)return null;
   const N=buf.length/2,minL=Math.floor(sr/1000),maxL=Math.floor(sr/75),c=new Float32Array(maxL+2);
   for(let l=minL;l<=maxL+1;l++){let s=0,e1=0,e2=0;for(let k=0;k<N;k++){const a=buf[k],b=buf[k+l];s+=a*b;e1+=a*a;e2+=b*b}c[l]=s/Math.sqrt(e1*e2+1e-9)}
-  let mx=0;for(let l=minL;l<=maxL;l++)if(c[l]>mx)mx=c[l];if(mx<0.75)return null;
+  let mx=0;for(let l=minL;l<=maxL;l++)if(c[l]>mx)mx=c[l];if(mx<c0)return null;
   let bl=-1;for(let l=minL+1;l<=maxL;l++){if(c[l]>c[l-1]&&c[l]>=c[l+1]&&c[l]>mx*.9){bl=l;break}}if(bl<0)return null;
   const a=c[bl-1],b=c[bl],d=c[bl+1],sh=(a-d)/(2*(a-2*b+d)||1);return sr/(bl+(isFinite(sh)?sh:0));
 }
@@ -432,6 +439,7 @@ function judge(v,hadVoice){
   else if(v>=.55){G.sc.combo++;add=.7;rate('ÓTIMO','var(--amber)')}
   else if(v>=.3){G.sc.combo=0;add=.4;rate('BOM','var(--paper)')}
   else{G.sc.combo=0;rate(hadVoice?'QUASE…':'CADÊ VOCÊ?','var(--rose)')}
+  deaf=hadVoice?0:deaf+1;if(deaf===3)$('keyinfo').textContent='O microfone não está ouvindo sua voz: chegue mais perto ou aumente a sensibilidade em Ajustes';
   G.sc.max=Math.max(G.sc.max,G.sc.combo);G.sc.lineRates.push(v);return add;
 }
 function newGame(o){
@@ -534,6 +542,7 @@ function sizeLane(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeig
 addEventListener('resize',sizeLane);
 const trail=[]; // {t,m}
 function rr(x,y,w,h,r){r=Math.min(r,h/2,w/2);g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function meter(){if(!mic)return;const lv=Math.min(1,micRms/((SENS[cfg.sens]||SENS[2])[0]*6)),gate=1/6;g.fillStyle='#ffffff14';g.fillRect(W-10,6,4,H-12);g.fillStyle=pitch?'#5CE1E6':micRms>=(SENS[cfg.sens]||SENS[2])[0]?'#FFB547':'#A49CC6';const h=(H-12)*lv;g.fillRect(W-10,H-6-h,4,h);g.fillStyle='#ffffff55';g.fillRect(W-12,H-6-(H-12)*gate,8,1)}
 function drawMel(tms,L,shift){
   g.clearRect(0,0,W,H);if(!L)return;
   const a=L.t0-400,b=Math.max(L.t1+400,a+3000),X=t=>(t-a)/(b-a)*W;
@@ -547,13 +556,14 @@ function drawMel(tms,L,shift){
   g.strokeStyle='#5CE1E6';g.lineWidth=3;g.lineCap='round';let prev=null;
   for(const p of trail){if(p.t<a||p.m==null){prev=null;continue}const n=L.notes.find(n=>p.t>=n.t0&&p.t<=n.t1)||L.notes.reduce((x,y)=>Math.abs(y.t0-p.t)<Math.abs(x.t0-p.t)?y:x);
     const yy=Y(n.p+fold(p.m-n.p-shift)),xx=X(p.t);/* oitava dobrada perto da nota */if(prev&&xx-prev[0]<20){g.beginPath();g.moveTo(prev[0],prev[1]);g.lineTo(xx,yy);g.stroke()}prev=[xx,yy]}
-  const px=X(tms);g.fillStyle='#5CE1E6';g.fillRect(px-1,0,2,H);
+  const px=X(tms);g.fillStyle='#5CE1E6';g.fillRect(px-1,0,2,H);meter();
 }
 function drawFree(t){
   g.clearRect(0,0,W,H);const pts=trail.filter(p=>p.m!=null&&t-p.t<4000);const ms=pts.map(p=>p.m).sort((a,b)=>a-b),mid=ms.length?ms[ms.length>>1]:60,span=14,Y=m=>H/2-(m-mid)/span*H;
   g.strokeStyle='#ffffff0d';g.lineWidth=1;for(let k=Math.ceil(mid-span/2);k<=mid+span/2;k++){const y=Math.round(Y(k))+.5;g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
   let prev=null;g.lineWidth=4;g.lineCap='round';
   for(const p of trail){if(p.m==null||t-p.t>4000){prev=null;continue}const x=W-(t-p.t)/4000*W,y=Y(p.m);if(prev){g.strokeStyle=p.g>.7?'#5CE1E6':p.g>.4?'#FFB547':'#FF5C8A';g.beginPath();g.moveTo(prev[0],prev[1]);g.lineTo(x,y);g.stroke()}prev=[x,y]}
+  meter();
 }
 
 /* ---------- quadro a quadro ---------- */
@@ -605,6 +615,8 @@ function stepLrc(dt,now){
   const t=clock()+G.off-cfg.lag/1000,on=playing(),L=G.L;
   let good=0;
   if(mic&&on){const ks=freeKey();if(pitch){const r=Math.round(pitch.m),inKey=!ks||ks.has(((r%12)+12)%12);good=Math.max(0,1-Math.abs(pitch.m-r)*2)*(inKey?1:.6);G.sc.keyHist[((r%12)+12)%12]+=dt}trail.push({t:now,m:pitch&&pitch.m,g:good})}
+  if(mic&&on&&pitch){(G.vt||(G.vt=[])).push(t-G.off);if(G.vt.length>3000)G.vt.shift()}
+  if(mic&&on&&now-(G.lastSync||0)>4000){G.lastSync=now;autoSync(t)}
   drawFree(now);
   if(G.dur)$('progI').style.width=clamp(t/G.dur*100,0,100)+'%';
   if(!L.length){setHud();return}
@@ -619,7 +631,20 @@ function stepLrc(dt,now){
   if(G.dur&&t>G.dur-.5&&!G.done&&G.sc.lineRates.length)onEnded();
 }
 function freeKey(){const h=G.sc.keyHist,tot=h.reduce((a,b)=>a+b,0);if(tot<3)return null;const maj=[0,2,4,5,7,9,11];let br=0,bs=-1;for(let r=0;r<12;r++){let s=0;for(const k of maj)s+=h[(r+k)%12];if(s>bs){bs=s;br=r}}return new Set(maj.map(k=>(br+k)%12))}
-function closeLrcLine(){const c=G.cl;G.cl=null;if(!c||!mic)return;const pres=Math.min(1,c.v/(c.win*.55)),q=c.v?c.acc/c.v:0;judge(pres*(.35+.65*q),c.v>0)}
+
+// sincronia automática: encontra a defasagem entre a sua voz e a letra (vídeo de versão diferente)
+function autoSync(t){
+  const L=G.L,v=G.vt;if(!L||L.length<4||!v||v.length<240)return;
+  const passed=L.filter(l=>l.x&&l.t<t-G.off+6);if(passed.length<5)return;
+  const win=[];L.forEach((l,i)=>{if(l.x)win.push([l.t,l.t+fillDur(i)])});
+  const from=t-G.off-45,pts=v.filter(x=>x>from);if(pts.length<180)return;
+  const score=off=>{let a=0;for(const x of pts){const y=x+off;let inside=false;for(const w of win){if(y>=w[0]-.15&&y<=w[1]){inside=true;break}if(w[0]>y)break}a+=inside?1:-.6}return a};
+  const cur=score(G.off);let best=G.off,bs=cur;
+  for(let o=-6;o<=6.001;o+=.25){const sc=score(o);if(sc>bs){bs=sc;best=o}}
+  if(Math.abs(best-G.off)>=.5&&bs>cur+pts.length*.08){G.off=Math.round(best*4)/4;
+    $('keyinfo').textContent='Letra ajustada à sua voz: '+(G.off>=0?'+':'')+G.off.toFixed(2).replace('.',',')+'s'}
+}
+function closeLrcLine(){const c=G.cl;G.cl=null;if(!c||!mic)return;const pres=Math.min(1,c.v/(c.win*.45)),q=c.v?c.acc/c.v:0;judge(pres*(.35+.65*q),c.v>0)}
 
 /* ---------- fim e resultado ---------- */
 function onEnded(){if(!G||G.done)return;finishGame(false)}
