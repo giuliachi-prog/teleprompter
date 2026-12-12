@@ -175,7 +175,7 @@ async function getLyrics(title,artist,album,dur){
   let r=null;
   try{
     const g=await fetch('https://lrclib.net/api/get?'+q({track_name:clean(title),artist_name:artist,album_name:album&&clean(album),duration:dur&&Math.round(dur)}));
-    if(g.ok)r=await g.json();
+    if(g.ok){r=await g.json();if(dur&&r&&Math.abs(r.duration-dur)>8)r=null}
   }catch(e){}
   if(!r||!r.syncedLyrics){
     try{
@@ -184,7 +184,8 @@ async function getLyrics(title,artist,album,dur){
       const s=await fetch('https://lrclib.net/api/search?'+qs);
       if(s.ok){let l=await s.json();l=l.filter(x=>(x.artistName||'').toLowerCase().includes(artist.toLowerCase().split(' ')[0]));
         const ex=x=>(x.trackName||'').toLowerCase()===clean(title).toLowerCase()?0:1;
-        const pick=l.filter(x=>x.syncedLyrics).sort((a,b)=>ex(a)-ex(b)||(dur?Math.abs(a.duration-dur)-Math.abs(b.duration-dur):0))[0]||l.find(x=>x.plainLyrics)||l.find(x=>x.instrumental);
+        const sc=x=>(dur&&Math.abs(x.duration-dur)>8?100:0)+ex(x)*10+(dur?Math.abs(x.duration-dur)/100:0);
+        const pick=l.filter(x=>x.syncedLyrics).sort((a,b)=>sc(a)-sc(b))[0]||l.find(x=>x.plainLyrics)||l.find(x=>x.instrumental);
         if(pick&&(!r||pick.syncedLyrics))r=pick}
       }
     }catch(e){return null}
@@ -292,7 +293,8 @@ $('check').onclick=async()=>{
   $('check').disabled=true;
   for(let i=0;i<SETLIST.length;i++){
     const el=$('st'+i);el.textContent='…';el.className='st';
-    const d=await getLyrics(SETLIST[i][0],SETLIST[i][1],'',HINT[SETLIST[i][0]]||0);
+    let d=await getLyrics(SETLIST[i][0],SETLIST[i][1],'',HINT[SETLIST[i][0]]||0);
+    if(!d||d.none){await new Promise(r=>setTimeout(r,1500));d=await getLyrics(SETLIST[i][0],SETLIST[i][1],'',HINT[SETLIST[i][0]]||0)}
     if(!d){el.textContent='erro de rede';el.className='st no'}
     else if(d.synced){el.textContent='✓ sincronizada';el.className='st ok'}
     else if(d.inst){el.textContent='instrumental';el.className='st meh'}
