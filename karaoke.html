@@ -221,7 +221,7 @@ const S={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.pars
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const CATV='20261213c';
+const CATV='20261213d';
 const SONG_URL=id=>'https://raw.githubusercontent.com/Asvarox/allkaraoke/master/public/songs/'+encodeURIComponent(id)+'.txt';
 
 /* ---------- ajustes ---------- */
@@ -282,7 +282,7 @@ let brN=30;$('brMore').onclick=()=>{brN+=50;renderBrowse()};
 let BR=null,brP=null;
 function loadBR(){return brP||(brP=fetch('catalogo-br.json?v='+CATV,{cache:'no-cache'}).then(r=>r.json()).then(j=>{BR=j;BR.s.forEach(r=>r.n=norm(r[1]+' '+r[0]));return BR}).catch(e=>{brP=null;throw e}))}
 const disp=t=>t.replace(/\s*[-–(|]\s*(ao vivo|acústico|live|na praia|bonus track|faixa bônus|remastered).*$/i,'').trim()||t;
-const brItem=r=>({kind:'br',title:disp(r[0]),raw:r[0],artist:r[1],lrId:r[3]||0,dur:r[4]||0,vids:r[6]||[],synced:r[5]});
+const brItem=r=>({kind:'br',title:disp(r[0]),raw:r[0],artist:r[1],lrId:r[3]||0,dur:r[4]||0,vids:r[6]||[],synced:r[5],off:r[7]||0});
 function searchBR(q,limit=30){const w=norm(q).split(' ').filter(Boolean);if(!w.length||!BR)return[];return BR.s.filter(r=>w.every(x=>r.n.includes(x))).slice(0,limit).map(brItem)}
 async function searchLrclib(q){try{const l=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(q)).then(r=>r.json());const seen=new Set();
   return l.filter(x=>x.syncedLyrics).filter(x=>{const k=norm(x.artistName+' '+x.trackName);if(seen.has(k))return false;seen.add(k);return true}).slice(0,15)
@@ -500,7 +500,7 @@ async function startBr(it){
     it.lyr=r;G.L=r&&r.syncedLyrics?parseLRC(r.syncedLyrics):[];G.dur=(r&&r.duration)||it.dur||0;
     if(G.dur&&!cached)G.vids.sort((x,y)=>Math.abs((x[1]||999)-G.dur)-Math.abs((y[1]||999)-G.dur)); // vídeo com a mesma duração da letra primeiro
     if(!G.vids.length){showFix();return}
-    await ytLoad(G.vids[0][0],0);if(G.item!==it)return;G.off=loadOff();
+    await ytLoad(G.vids[0][0],0);if(G.item!==it)return;G.off=loadOff()||it.off||0;
     warn(G.L.length?'Aperte Tocar e cante. Se a letra não acompanhar, toque nela no momento em que o cantor começa a frase em destaque.':'Não achei letra sincronizada. A nota ainda vale pela afinação.');syncPlayBtn();
   }catch(e){warn('Não consegui abrir esta música.')}
 }
