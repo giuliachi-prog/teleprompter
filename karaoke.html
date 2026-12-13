@@ -678,6 +678,10 @@ $('resAgain').onclick=()=>{$('res').classList.add('hide');const it=G&&G.item;if(
 
 /* ---------- início ---------- */
 spState();renderBrowse();
+// link direto: karaoke.html?musica=nome abre a música; ?q=nome só busca
+(async()=>{const u=new URLSearchParams(location.search),m=u.get('musica'),q=u.get('q');
+  if(m){try{await loadBR()}catch(e){}const it=searchBR(m,1)[0];if(it){startBr(it);return}}
+  if(m||q){$('q').value=m||q;$('qForm').requestSubmit()}})();
 handleRedirect().then(()=>{spState();if(tok){poll();setInterval(poll,2000)}});
 requestAnimationFrame(frame);
 let wl=null;const wake=async()=>{try{wl=await navigator.wakeLock.request('screen')}catch(e){}};wake();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
