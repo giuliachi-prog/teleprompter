@@ -76,7 +76,8 @@ button{cursor:pointer;border:0;background:none}
 #yt,#yt iframe{width:100%;aspect-ratio:16/9;display:block;border:0;max-height:34dvh}
 .media.off{display:none}
 .lane{position:relative;flex:none;margin-top:10px}
-#lane{display:block;width:100%;height:150px;border-radius:14px;background:#0000002e}
+.lane[data-z=p] #lane{height:64px}.lane[data-z=n]{display:none}
+#lane{display:block;width:100%;height:150px;cursor:pointer;border-radius:14px;background:#0000002e}
 .tuner{position:absolute;right:10px;top:8px;font-size:14px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums;pointer-events:none}
 .keyinfo{position:absolute;left:10px;top:8px;font-size:13px;color:var(--mute);pointer-events:none}
 .lyr{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:.35em;padding:10px 4px;min-height:150px;position:relative;cursor:pointer}
@@ -188,6 +189,9 @@ code{background:#ffffff14;padding:2px 6px;border-radius:6px;overflow-wrap:anywhe
   <h2>Atraso do microfone</h2>
   <p>Se a sua linha azul aparece sempre um pouco depois da barra, aumente.</p>
   <div class="field"><input type="range" id="lag" min="0" max="400" step="20"><b id="lagV"></b></div>
+  <h2>Linha do tom</h2>
+  <p>A faixa entre o vídeo e a letra. Tocar nela no palco também muda o tamanho.</p>
+  <div class="seg" id="laneSz"><button class="btn" data-z="p">Pequena</button><button class="btn" data-z="g">Grande</button><button class="btn" data-z="n">Escondida</button></div>
   <h2>Tamanho da letra</h2>
   <div class="field"><input type="range" id="size" min="24" max="72" step="2"><b id="sizeV"></b></div>
   <h2>Spotify</h2>
@@ -220,15 +224,17 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const SONG_URL=id=>'https://raw.githubusercontent.com/Asvarox/allkaraoke/master/public/songs/'+encodeURIComponent(id)+'.txt';
 
 /* ---------- ajustes ---------- */
-const cfg=Object.assign({diff:1,lag:100,size:40,singer:true,sens:2},S.get('tk2.cfg',{}));
+const cfg=Object.assign({diff:1,lag:100,size:40,singer:true,sens:2,lane:'p'},S.get('tk2.cfg',{}));
 const saveCfg=()=>S.set('tk2.cfg',cfg);
 function applyCfg(){
   document.documentElement.style.setProperty('--fs',cfg.size+'px');$('size').value=cfg.size;$('sizeV').textContent=cfg.size+' px';
   $('lag').value=cfg.lag;$('lagV').textContent=cfg.lag+' ms';
+  document.querySelectorAll('#laneSz [data-z]').forEach(b=>b.classList.toggle('sel',b.dataset.z===cfg.lane));document.querySelector('.lane').dataset.z=cfg.lane;requestAnimationFrame(()=>sizeLane&&sizeLane());
   document.querySelectorAll('#sens [data-s]').forEach(b=>b.classList.toggle('sel',+b.dataset.s===cfg.sens));
   document.querySelectorAll('#diff [data-d]').forEach(b=>b.classList.toggle('sel',+b.dataset.d===cfg.diff));
   $('keyBtn').textContent=cfg.singer?'Tom do cantor':'Meu tom';$('keyBtn').classList.toggle('sel',!cfg.singer);
 }
+$('laneSz').onclick=e=>{const b=e.target.closest('[data-z]');if(b){cfg.lane=b.dataset.z;saveCfg();applyCfg()}};
 $('sens').onclick=e=>{const b=e.target.closest('[data-s]');if(b){cfg.sens=+b.dataset.s;saveCfg();applyCfg()}};
 $('diff').onclick=e=>{const b=e.target.closest('[data-d]');if(b){cfg.diff=+b.dataset.d;saveCfg();applyCfg()}};
 $('lag').oninput=()=>{cfg.lag=+$('lag').value;saveCfg();applyCfg()};
@@ -389,18 +395,20 @@ async function micOn(){
 function micOff(){if(!mic)return;mic.stream.getTracks().forEach(t=>t.stop());mic.ctx.close();mic=null;pitch=null;$('mic').classList.remove('on');$('mic').textContent='🎤 Microfone';$('tuner').textContent='';S.set('tk2.mic',false)}
 $('mic').onclick=()=>mic?micOff():micOn();
 const SENS={1:[.012,.75],2:[.005,.62],3:[.0025,.5]};let micRms=0,deaf=0;
+let DS=null;
 function detect(buf,sr){
   const [g0,c0]=SENS[cfg.sens]||SENS[2];
   let rms=0;for(let k=0;k<buf.length;k++)rms+=buf[k]*buf[k];rms=Math.sqrt(rms/buf.length);micRms=rms;if(rms<g0)return null;
-  const N=buf.length/2,minL=Math.floor(sr/1000),maxL=Math.floor(sr/75),c=new Float32Array(maxL+2);
-  for(let l=minL;l<=maxL+1;l++){let s=0,e1=0,e2=0;for(let k=0;k<N;k++){const a=buf[k],b=buf[k+l];s+=a*b;e1+=a*a;e2+=b*b}c[l]=s/Math.sqrt(e1*e2+1e-9)}
+  const ds=DS||(DS=new Float32Array(buf.length>>1));for(let k=0;k<ds.length;k++)ds[k]=(buf[2*k]+buf[2*k+1])*.5;sr=sr/2;
+  const N=ds.length/2,minL=Math.floor(sr/1000),maxL=Math.floor(sr/75),c=new Float32Array(maxL+2);
+  for(let l=minL;l<=maxL+1;l++){let s=0,e1=0,e2=0;for(let k=0;k<N;k++){const a=ds[k],b=ds[k+l];s+=a*b;e1+=a*a;e2+=b*b}c[l]=s/Math.sqrt(e1*e2+1e-9)}
   let mx=0;for(let l=minL;l<=maxL;l++)if(c[l]>mx)mx=c[l];if(mx<c0)return null;
   let bl=-1;for(let l=minL+1;l<=maxL;l++){if(c[l]>c[l-1]&&c[l]>=c[l+1]&&c[l]>mx*.9){bl=l;break}}if(bl<0)return null;
   const a=c[bl-1],b=c[bl],d=c[bl+1],sh=(a-d)/(2*(a-2*b+d)||1);return sr/(bl+(isFinite(sh)?sh:0));
 }
 const NOTES=['Dó','Dó#','Ré','Ré#','Mi','Fá','Fá#','Sol','Sol#','Lá','Lá#','Si'];
 function micRead(){
-  if(!mic)return;if(++frameN%2)return;mic.an.getFloatTimeDomainData(mic.buf);const f=detect(mic.buf,mic.ctx.sampleRate);
+  if(!mic)return;if(++frameN%3)return;mic.an.getFloatTimeDomainData(mic.buf);const f=detect(mic.buf,mic.ctx.sampleRate);
   pitch=f?{m:69+12*Math.log2(f/440)}:null;
   if(pitch){const r=Math.round(pitch.m),c=Math.round((pitch.m-r)*100);$('tuner').innerHTML=NOTES[((r%12)+12)%12]+(Math.floor(r/12)-1)+' <span style="color:'+(Math.abs(c)<15?'var(--cyan)':Math.abs(c)<30?'var(--amber)':'var(--rose)')+'">'+(c>=0?'+':'')+c+'¢</span>'}
   else $('tuner').textContent=mic?'—':'';
@@ -540,6 +548,7 @@ const playing=()=>!!G&&(G.kind==='sp'?!!(sp&&sp.playing):ytPlaying());
 const cv=$('lane'),g=cv.getContext('2d');let W=0,H=0;
 function sizeLane(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;if(!W)return;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',sizeLane);
+cv.onclick=()=>{cfg.lane=cfg.lane==='g'?'p':'g';saveCfg();applyCfg()};
 const trail=[]; // {t,m}
 function rr(x,y,w,h,r){r=Math.min(r,h/2,w/2);g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 function meter(){if(!mic)return;const lv=Math.min(1,micRms/((SENS[cfg.sens]||SENS[2])[0]*6)),gate=1/6;g.fillStyle='#ffffff14';g.fillRect(W-10,6,4,H-12);g.fillStyle=pitch?'#5CE1E6':micRms>=(SENS[cfg.sens]||SENS[2])[0]?'#FFB547':'#A49CC6';const h=(H-12)*lv;g.fillRect(W-10,H-6-h,4,h);g.fillStyle='#ffffff55';g.fillRect(W-12,H-6-(H-12)*gate,8,1)}
@@ -569,7 +578,8 @@ function drawFree(t){
 /* ---------- quadro a quadro ---------- */
 let lastT=0;
 function laneHint(){if(!mic&&G)$('keyinfo').textContent='Ligue o microfone para ver a sua voz aqui';else if(G&&G.kind!=='mel')$('keyinfo').textContent=''}
-function frame(now){
+let fc=0;const drawOK=()=>fc%2===0;
+function frame(now){fc++;
   const dt=lastT?Math.min(.1,(now-lastT)/1000):0;lastT=now;
   micRead();if(frameN%30===0||!mic)laneHint();
   if(G&&G.kind==='mel'&&G.us)stepMel(dt);else if(G&&G.L)stepLrc(dt,now);else if(mic){trail.push({t:now,m:pitch&&pitch.m});drawFree(now)}
@@ -597,7 +607,7 @@ function stepMel(dt){
   }
   setHud();
   const sh=keyShift();if(mic)$('keyinfo').textContent=cfg.singer?'':(sh?'seu tom: '+(sh>0?'+':'')+sh+' semitons':'seu tom: igual ao do cantor');
-  drawMel(t,L,sh);
+  if(drawOK())drawMel(t,L,sh);
   renderMelLyrics(us,li,t);
   const end=us.lines[us.lines.length-1].t1;$('progI').style.width=clamp(t/end*100,0,100)+'%';
   if(G.started&&!on&&t>end+500&&!G.done)onEnded();
@@ -617,14 +627,14 @@ function stepLrc(dt,now){
   if(mic&&on){const ks=freeKey();if(pitch){const r=Math.round(pitch.m),inKey=!ks||ks.has(((r%12)+12)%12);good=clamp(1-(Math.abs(pitch.m-r)-.2)/.3,0,1)*(inKey?1:.85);/* até 20 centésimos conta como afinado; zero só a 50 */G.sc.keyHist[((r%12)+12)%12]+=dt}trail.push({t:now,m:pitch&&pitch.m,g:good})}
   if(mic&&on&&pitch){(G.vt||(G.vt=[])).push(t-G.off);if(G.vt.length>3000)G.vt.shift()}
   if(mic&&on&&now-(G.lastSync||0)>4000){G.lastSync=now;autoSync(t)}
-  drawFree(now);
+  if(drawOK())drawFree(now);
   if(G.dur)$('progI').style.width=clamp(t/G.dur*100,0,100)+'%';
   if(!L.length){setHud();return}
   let i=-1;for(let k=0;k<L.length;k++){if(L[k].t<=t)i=k;else break}
   if(i!==G.li){if(G.cl)closeLrcLine();G.li=i;G.cl=(i>=0&&L[i].x)?{win:fillDur(i)+.4,v:0,acc:0,t0:L[i].t}:null;
-    const nx=L.slice(i+1).find(l=>l.x);$('cur').innerHTML=i>=0&&L[i].x?'<span class="sy">'+esc(L[i].x)+'</span><span class="cd" id="cd"></span>':'<span class="cd" id="cd"></span><span style="color:var(--mute)">♪</span>';$('nxt').textContent=nx?nx.x:''}
+    const nx=L.slice(i+1).find(l=>l.x);$('cur').innerHTML=i>=0&&L[i].x?wordsHTML(L[i].x)+'<span class="cd" id="cd"></span>':'<span class="cd" id="cd"></span><span style="color:var(--mute)">♪</span>';$('nxt').textContent=nx?nx.x:''}
   if(G.cl&&on&&mic&&pitch&&t<=G.cl.t0+G.cl.win){G.cl.v+=dt;G.cl.acc+=good*dt;G.sc.pts+=good*dt*40*(1+Math.min(G.sc.combo,10)*.1)}
-  if(i>=0&&L[i].x){const sy=$('cur').querySelector('.sy');if(sy)sy.style.setProperty('--p',(clamp((t-L[i].t)/fillDur(i),0,1)*100).toFixed(1)+'%')}
+  if(i>=0&&L[i].x){const P=clamp((t-L[i].t)/fillDur(i),0,1)*L[i].x.length;$('cur').querySelectorAll('.sy').forEach(w=>{const p=clamp((P-(+w.dataset.a))/(+w.dataset.n),0,1);if(w._p!==p){w._p=p;w.style.setProperty('--p',(p*100).toFixed(1)+'%')}})}
   let j=i+1;while(L[j]&&!L[j].x)j++;const cd=$('cd');
   if(cd){const left=L[j]?L[j].t-t:99,longGap=i<0||!L[i].x||(L[j]&&L[j].t-(L[i].t+fillDur(i))>=4);cd.textContent=(longGap&&left>0&&left<=3.2)?'● '.repeat(Math.ceil(left)).trim():''}
   setHud();
@@ -632,6 +642,7 @@ function stepLrc(dt,now){
 }
 function freeKey(){const h=G.sc.keyHist,tot=h.reduce((a,b)=>a+b,0);if(tot<3)return null;const maj=[0,2,4,5,7,9,11];let br=0,bs=-1;for(let r=0;r<12;r++){let s=0;for(const k of maj)s+=h[(r+k)%12];if(s>bs){bs=s;br=r}}return new Set(maj.map(k=>(br+k)%12))}
 
+function wordsHTML(x){let a=0;return x.split(/(\s+)/).map(w=>{const h=/^\s+$/.test(w)?w:'<span class="sy" data-a="'+a+'" data-n="'+w.length+'">'+esc(w)+'</span>';a+=w.length;return h}).join('')}
 // sincronia automática: encontra a defasagem entre a sua voz e a letra (vídeo de versão diferente)
 function autoSync(t){
   const L=G.L,v=G.vt;if(!L||L.length<4||!v||v.length<240)return;
