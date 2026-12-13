@@ -221,6 +221,7 @@ const S={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.pars
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const CATV='20261213b';
 const SONG_URL=id=>'https://raw.githubusercontent.com/Asvarox/allkaraoke/master/public/songs/'+encodeURIComponent(id)+'.txt';
 
 /* ---------- ajustes ---------- */
@@ -249,7 +250,7 @@ for(const k in views)$(k).onclick=()=>show(k);
 
 /* ---------- catálogo com melodia ---------- */
 let CAT=null,catP=null;
-function loadCat(){return catP||(catP=fetch('catalogo.json').then(r=>r.json()).then(j=>{CAT=j;CAT.s.forEach(r=>r.n=norm(r[2]+' '+r[1]));CAT.by=Object.fromEntries(CAT.s.map(r=>[r[0],r]));return CAT}).catch(e=>{catP=null;throw e}))}
+function loadCat(){return catP||(catP=fetch('catalogo.json?v='+CATV).then(r=>r.json()).then(j=>{CAT=j;CAT.s.forEach(r=>r.n=norm(r[2]+' '+r[1]));CAT.by=Object.fromEntries(CAT.s.map(r=>[r[0],r]));return CAT}).catch(e=>{catP=null;throw e}))}
 const melItem=r=>({kind:'mel',id:r[0],title:r[1],artist:r[2],video:r[3],year:r[4]});
 function searchCat(q,limit=30){
   const words=norm(q).split(' ').filter(Boolean);if(!words.length)return[];
@@ -279,7 +280,7 @@ function renderBrowse(){
 let brN=30;$('brMore').onclick=()=>{brN+=50;renderBrowse()};
 /* ---------- músicas brasileiras: letra + vídeo ---------- */
 let BR=null,brP=null;
-function loadBR(){return brP||(brP=fetch('catalogo-br.json').then(r=>r.json()).then(j=>{BR=j;BR.s.forEach(r=>r.n=norm(r[1]+' '+r[0]));return BR}).catch(e=>{brP=null;throw e}))}
+function loadBR(){return brP||(brP=fetch('catalogo-br.json?v='+CATV,{cache:'no-cache'}).then(r=>r.json()).then(j=>{BR=j;BR.s.forEach(r=>r.n=norm(r[1]+' '+r[0]));return BR}).catch(e=>{brP=null;throw e}))}
 const disp=t=>t.replace(/\s*[-–(|]\s*(ao vivo|acústico|live|na praia|bonus track|faixa bônus|remastered).*$/i,'').trim()||t;
 const brItem=r=>({kind:'br',title:disp(r[0]),raw:r[0],artist:r[1],lrId:r[3]||0,dur:r[4]||0,vids:r[6]||[],synced:r[5]});
 function searchBR(q,limit=30){const w=norm(q).split(' ').filter(Boolean);if(!w.length||!BR)return[];return BR.s.filter(r=>w.every(x=>r.n.includes(x))).slice(0,limit).map(brItem)}
