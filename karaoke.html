@@ -221,7 +221,7 @@ const S={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.pars
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const CATV='20261213d';
+const CATV='20261213e';
 const SONG_URL=id=>'https://raw.githubusercontent.com/Asvarox/allkaraoke/master/public/songs/'+encodeURIComponent(id)+'.txt';
 
 /* ---------- ajustes ---------- */
@@ -388,8 +388,8 @@ function ytTime(){ // relógio suave: o player só atualiza o tempo algumas veze
 /* ---------- microfone ---------- */
 let mic=null,pitch=null,frameN=0;
 async function micOn(){
-  try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    const ctx=new (window.AudioContext||window.webkitAudioContext)();const an=ctx.createAnalyser();an.fftSize=2048;ctx.createMediaStreamSource(stream).connect(an);
+  try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}); // sem processamento de voz: o celular não fica abaixando/subindo o som do vídeo
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();const an=ctx.createAnalyser();an.fftSize=2048;const boost=ctx.createGain();boost.gain.value=2;ctx.createMediaStreamSource(stream).connect(boost);boost.connect(an); // ganho só para a análise, não toca em nada
     mic={ctx,an,stream,buf:new Float32Array(an.fftSize)};$('mic').classList.add('on');$('mic').textContent='🎤 Ligado';S.set('tk2.mic',true);return true}
   catch(e){warn(e.name==='NotAllowedError'?'O microfone foi bloqueado. Libere no cadeado ao lado do endereço e toque em Microfone de novo.':'Não consegui usar o microfone: '+e.message);return false}
 }
