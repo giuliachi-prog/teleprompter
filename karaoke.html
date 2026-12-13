@@ -221,7 +221,7 @@ const S={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.pars
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const CATV='20261213b';
+const CATV='20261213c';
 const SONG_URL=id=>'https://raw.githubusercontent.com/Asvarox/allkaraoke/master/public/songs/'+encodeURIComponent(id)+'.txt';
 
 /* ---------- ajustes ---------- */
@@ -500,8 +500,8 @@ async function startBr(it){
     it.lyr=r;G.L=r&&r.syncedLyrics?parseLRC(r.syncedLyrics):[];G.dur=(r&&r.duration)||it.dur||0;
     if(G.dur&&!cached)G.vids.sort((x,y)=>Math.abs((x[1]||999)-G.dur)-Math.abs((y[1]||999)-G.dur)); // vídeo com a mesma duração da letra primeiro
     if(!G.vids.length){showFix();return}
-    await ytLoad(G.vids[0][0],0);if(G.item!==it)return;
-    warn(G.L.length?'Aperte Tocar e cante. Se a letra adiantar ou atrasar, use −0,5s / +0,5s.':'Não achei letra sincronizada. A nota ainda vale pela afinação.');syncPlayBtn();
+    await ytLoad(G.vids[0][0],0);if(G.item!==it)return;G.off=loadOff();
+    warn(G.L.length?'Aperte Tocar e cante. Se a letra não acompanhar, toque nela no momento em que o cantor começa a frase em destaque.':'Não achei letra sincronizada. A nota ainda vale pela afinação.');syncPlayBtn();
   }catch(e){warn('Não consegui abrir esta música.')}
 }
 function nextVideo(){ // vídeo bloqueado fora do YouTube: tenta a próxima opção
@@ -540,8 +540,13 @@ $('play').onclick=async()=>{
   setTimeout(syncPlayBtn,300);
 };
 $('restart').onclick=()=>{if(!G)return;const it=G.item;if(G.kind==='mel')startMel(it).then(()=>YTP&&YTP.playVideo());else if(G.kind==='ytl'){G.sc=resetScore();G.li=-1;setHud();YTP.seekTo(0,true);YTP.playVideo()}else{spApi('PUT','/me/player/seek?position_ms=0').catch(()=>{});G.sc=resetScore();G.li=-1;setHud()}};
-$('syncM').onclick=()=>{if(G)G.off-=.5};$('syncP').onclick=()=>{if(G)G.off+=.5};
-$('lyr').onclick=()=>{if(!G||G.kind==='mel'||!G.L||!G.L.length)return;const t=clock();const i=G.li+1<G.L.length?G.li+1:G.li;if(i>=0)G.off=G.L[i].t-t+.05};
+const vidKey=()=>G&&(G.vids&&G.vids[G.vi]?G.vids[G.vi][0]:(G.item&&G.item.video)||'');
+function saveOff(manual){if(!G)return;if(manual)G.manual=true;const k=vidKey();if(!k)return;const o=S.get('tk2.off',{});o[k]=G.off;S.set('tk2.off',o)}
+const loadOff=()=>{const k=vidKey();return k?(S.get('tk2.off',{})[k]||0):0};
+$('syncM').onclick=()=>{if(G){G.off-=.5;saveOff(true)}};$('syncP').onclick=()=>{if(G){G.off+=.5;saveOff(true)}};
+$('lyr').onclick=()=>{if(!G||G.kind==='mel'||!G.L||!G.L.length||!playing())return; // toque = "o cantor está começando a frase em destaque agora"
+  let i=G.li;if(i<0||!G.L[i].x){i=G.L.findIndex((l,k)=>k>G.li&&l.x)}if(i<0)return;
+  G.off=G.L[i].t-clock()+cfg.lag/1000+.05;G.li=-2;saveOff(true);G.msgUntil=performance.now()+5000;$('keyinfo').textContent='Letra acertada neste vídeo (fica salvo)'};
 const clock=()=>!G?0:G.kind==='sp'?spPos():ytTime();
 const playing=()=>!!G&&(G.kind==='sp'?!!(sp&&sp.playing):ytPlaying());
 
@@ -578,7 +583,7 @@ function drawFree(t){
 
 /* ---------- quadro a quadro ---------- */
 let lastT=0;
-function laneHint(){if(!mic&&G)$('keyinfo').textContent='Ligue o microfone para ver a sua voz aqui';else if(G&&G.kind!=='mel')$('keyinfo').textContent=''}
+function laneHint(){if(!mic&&G)$('keyinfo').textContent='Ligue o microfone para ver a sua voz aqui';else if(G&&G.kind!=='mel'&&!(G.msgUntil>performance.now()))$('keyinfo').textContent=''}
 let fc=0;const drawOK=()=>fc%2===0;
 function frame(now){fc++;
   const dt=lastT?Math.min(.1,(now-lastT)/1000):0;lastT=now;
@@ -652,9 +657,9 @@ function autoSync(t){
   const from=t-G.off-45,pts=v.filter(x=>x>from);if(pts.length<180)return;
   const score=off=>{let a=0;for(const x of pts){const y=x+off;let inside=false;for(const w of win){if(y>=w[0]-.15&&y<=w[1]){inside=true;break}if(w[0]>y)break}a+=inside?1:-.6}return a};
   const cur=score(G.off);let best=G.off,bs=cur;
-  for(let o=-6;o<=6.001;o+=.25){const sc=score(o);if(sc>bs){bs=sc;best=o}}
-  if(Math.abs(best-G.off)>=.5&&bs>cur+pts.length*.08){G.off=Math.round(best*4)/4;
-    $('keyinfo').textContent='Letra ajustada à sua voz: '+(G.off>=0?'+':'')+G.off.toFixed(2).replace('.',',')+'s'}
+  for(let o=-15;o<=15.001;o+=.25){const sc=score(o);if(sc>bs){bs=sc;best=o}}
+  if(!G.manual&&Math.abs(best-G.off)>=.5&&bs>cur+pts.length*.08){G.off=Math.round(best*4)/4;saveOff();
+    G.msgUntil=performance.now()+5000;$('keyinfo').textContent='Letra ajustada à sua voz: '+(G.off>=0?'+':'')+G.off.toFixed(2).replace('.',',')+'s'}
 }
 function closeLrcLine(){const c=G.cl;G.cl=null;if(!c||!mic)return;const pres=Math.min(1,c.v/(c.win*.45)),q=c.v?c.acc/c.v:0;judge(pres*(.35+.65*q),c.v>0)}
 
