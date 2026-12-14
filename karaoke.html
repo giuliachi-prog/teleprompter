@@ -221,7 +221,7 @@ const S={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.pars
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const CATV='20261213e';
+const CATV='20261214a';
 const SONG_URL=id=>'https://raw.githubusercontent.com/Asvarox/allkaraoke/master/public/songs/'+encodeURIComponent(id)+'.txt';
 
 /* ---------- ajustes ---------- */
@@ -258,7 +258,7 @@ function searchCat(q,limit=30){
   return hits.sort((a,b)=>a[0]-b[0]).slice(0,limit).map(h=>melItem(h[1]));
 }
 function itemHTML(it,i,list){
-  const badge=it.kind==='br'?(it.vids&&it.vids.length?'<span class="k sp">Letra + vídeo</span>':'<span class="k txt">Letra</span>'):it.kind==='mel'?'<span class="k mel">Tom do cantor</span>':it.rank===0?'<span class="k sp">Spotify · letra</span>':it.rank===1?'<span class="k txt">Spotify · só texto</span>':'<span class="k no">Spotify · sem letra</span>';
+  const badge=it.kind==='br'?(it.ok?'<span class="k sp">Letra + vídeo ✓</span>':it.vids&&it.vids.length?'<span class="k sp">Letra + vídeo</span>':'<span class="k txt">Letra</span>'):it.kind==='mel'?'<span class="k mel">Tom do cantor</span>':it.rank===0?'<span class="k sp">Spotify · letra</span>':it.rank===1?'<span class="k txt">Spotify · só texto</span>':'<span class="k no">Spotify · sem letra</span>';
   return '<button class="item" data-l="'+list+'" data-i="'+i+'"><span><span class="t">'+esc(it.title)+'</span><span class="a">'+esc(it.artist)+(it.year?' ('+esc(it.year)+')':'')+'</span></span>'+badge+'</button>';
 }
 const LISTS={};
@@ -274,15 +274,15 @@ function renderBrowse(){
     renderList('ptList','pt',c.s.filter(r=>r[5]==='pt').sort(()=>Math.random()-.5).slice(0,8).map(melItem));
     renderList('popList','pop',c.pop.map(id=>c.by[id]).filter(Boolean).slice(0,20).map(melItem));
   }).catch(()=>{$('popList').innerHTML='<p class="note">Não carregou o catálogo. Confira a internet e recarregue a página.</p>'});
-  loadBR().then(b=>{const top=b.s.filter(r=>r[2]==='t'&&r[6]&&r[6].length);renderList('brTop','brTop',top.slice(0,brN).map(brItem));$('brMore').classList.toggle('hide',brN>=top.length);
-    renderList('brClass','brClass',b.s.filter(r=>r[2]==='c'&&r[6]&&r[6].length).sort(()=>Math.random()-.5).slice(0,10).map(brItem))}).catch(()=>{});
+  loadBR().then(b=>{const top=b.s.filter(r=>r[2]==='t'&&r[8]==='ok');renderList('brTop','brTop',top.slice(0,brN).map(brItem));$('brMore').classList.toggle('hide',brN>=top.length);
+    renderList('brClass','brClass',b.s.filter(r=>r[2]==='c'&&r[8]==='ok').sort(()=>Math.random()-.5).slice(0,10).map(brItem))}).catch(()=>{});
 }
 let brN=30;$('brMore').onclick=()=>{brN+=50;renderBrowse()};
 /* ---------- músicas brasileiras: letra + vídeo ---------- */
 let BR=null,brP=null;
 function loadBR(){return brP||(brP=fetch('catalogo-br.json?v='+CATV,{cache:'no-cache'}).then(r=>r.json()).then(j=>{BR=j;BR.s.forEach(r=>r.n=norm(r[1]+' '+r[0]));return BR}).catch(e=>{brP=null;throw e}))}
 const disp=t=>t.replace(/\s*[-–(|]\s*(ao vivo|acústico|live|na praia|bonus track|faixa bônus|remastered).*$/i,'').trim()||t;
-const brItem=r=>({kind:'br',title:disp(r[0]),raw:r[0],artist:r[1],lrId:r[3]||0,dur:r[4]||0,vids:r[6]||[],synced:r[5],off:r[7]||0});
+const brItem=r=>({kind:'br',title:disp(r[0]),raw:r[0],artist:r[1],lrId:r[3]||0,dur:r[4]||0,vids:r[6]||[],synced:r[5],off:r[7]||0,ok:r[8]==='ok'});
 function searchBR(q,limit=30){const w=norm(q).split(' ').filter(Boolean);if(!w.length||!BR)return[];return BR.s.filter(r=>w.every(x=>r.n.includes(x))).slice(0,limit).map(brItem)}
 async function searchLrclib(q){try{const l=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(q)).then(r=>r.json());const seen=new Set();
   return l.filter(x=>x.syncedLyrics).filter(x=>{const k=norm(x.artistName+' '+x.trackName);if(seen.has(k))return false;seen.add(k);return true}).slice(0,15)
@@ -310,7 +310,7 @@ async function lyricsForTrack(tr){
     try{const g=await fetch('https://lrclib.net/api/get?'+qs(p));if(g.ok){const r=await g.json();if(ok(r)){if(r.syncedLyrics)return r;best=best||r}}}catch(e){}
   }
   try{const s=await fetch('https://lrclib.net/api/search?'+qs(tr.artist?{track_name:clean(tr.name),artist_name:tr.artist}:{q:clean(tr.name)}));
-    if(s.ok){const l=(await s.json()).filter(ok);const r=l.find(x=>x.syncedLyrics)||l.find(x=>x.plainLyrics);if(r&&(r.syncedLyrics||!best))best=r}}catch(e){}
+    if(s.ok){const ct=x=>norm(String(x).replace(/\([^)]*\)|\[[^\]]*\]/g,'').split(/ [-–] /)[0]),want=ct(tr.name);const l=(await s.json()).filter(ok).filter(x=>{const h=ct(x.trackName);return h&&want&&(h.includes(want)||want.includes(h))});const r=l.find(x=>x.syncedLyrics)||l.find(x=>x.plainLyrics);if(r&&(r.syncedLyrics||!best))best=r}}catch(e){}
   return best;
 }
 
